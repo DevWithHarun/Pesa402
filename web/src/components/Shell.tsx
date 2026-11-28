@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { publicApi } from '../data/public.ts'
 import { Link } from './Link.tsx'
 import { Logo } from './Logo.tsx'
 
@@ -90,13 +89,13 @@ export function RecipientShell(props: RecipientShellProps) {
 }
 
 /** Focused frame for the public payer screens (checkout and receipt): one card, one action. */
-export function PublicShell({ children }: { children: ReactNode }) {
+export function PublicShell({ demo, children }: { demo: boolean; children: ReactNode }) {
   return (
     <div className="page page-focus">
       <main className="content focus-card">
         <header className="topbar topbar-card">
           <Brand />
-          <div className="topbar-meta">{publicApi.simulated && <DemoChip />}</div>
+          <div className="topbar-meta">{demo && <DemoChip />}</div>
         </header>
         {children}
       </main>

@@ -1,5 +1,5 @@
 import { ApiRequestError } from '../lib/api.ts'
-import type { InvoiceResponse, PrivateReceiptResponse } from '../lib/contract.ts'
+import type { InvoiceResponse } from '../lib/contract.ts'
 import { maskPhone } from '../lib/format.ts'
 import { isPositive } from '../lib/money.ts'
 import { BPS_TOTAL, MAX_SHARES, splitAmount, totalBps } from '../lib/split.ts'
@@ -9,6 +9,7 @@ import type {
   Destination,
   InvoiceStatus,
   NamedShare,
+  OwnerReceipt,
   PayoutStatus,
   RecipientApi,
   Session,
@@ -75,17 +76,19 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 const fail = (status: number, code: string, message: string) =>
   new ApiRequestError(status, code, message)
 
+// Mirrors the backend: an invoice reads 'paid' only after the worker confirms the split,
+// a few seconds after the payment. Until then a paid-but-unconfirmed invoice still reads 'open'.
 function statusOf(stored: StoredInvoice): InvoiceStatus {
-  if (stored.paidAt !== null) return 'paid'
+  if (stored.paidAt !== null) return Date.now() - stored.paidAt >= SPLIT_AT ? 'paid' : 'open'
   const { expiresAt } = stored.invoice
   if (expiresAt && new Date(expiresAt).getTime() < Date.now()) return 'expired'
   return stored.invoice.status
 }
 
 // Simulated timeline after a demo payment, in milliseconds.
-const SPLIT_AT = 1500
-const PROCESSING_AT = 3500
-const DELIVERED_AT = 6000
+const SPLIT_AT = 3000
+const PROCESSING_AT = 5000
+const DELIVERED_AT = 7500
 
 function payoutStatusAt(elapsed: number): PayoutStatus {
   if (elapsed < SPLIT_AT) return 'awaiting_distribution'
@@ -94,7 +97,11 @@ function payoutStatusAt(elapsed: number): PayoutStatus {
   return 'delivered'
 }
 
-export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi } {
+export function createMockBackend(): {
+  api: RecipientApi
+  publicApi: PublicApi
+  hasInvoice: (invoiceId: string) => boolean
+} {
   let state = load()
   const commit = () => save(state)
   // Re-read before every call so tabs in the same browser stay in sync.
@@ -176,20 +183,25 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
     async createDestination(request) {
       await wait(300)
       sync()
-      requireSession()
-      if (request.kind === 'mobile_money' && !request.payoutMsisdn) {
-        throw fail(400, 'MSISDN_REQUIRED', 'Mobile money destinations need a phone number')
+      const session = requireSession()
+      // Same rules as POST /destinations: mobile money needs a phone number and settles to the
+      // recipient's own wallet; savings and shared destinations need their own wallet address.
+      if (request.kind === 'mobile_money') {
+        if (!request.payoutMsisdn) {
+          throw fail(400, 'MSISDN_REQUIRED', 'Mobile money destinations need a phone number')
+        }
+      } else if (!request.walletAddress) {
+        throw fail(400, 'WALLET_REQUIRED', 'Savings and shared destinations need a wallet address')
       }
       if (state.destinations.length >= 10) {
         throw fail(400, 'TOO_MANY_DESTINATIONS', 'Limit is 10 destinations')
       }
-      const walletAddress = request.kind === 'mobile_money' ? null : (request.walletAddress ?? fakeBase58())
       const destination: Destination = {
         id: crypto.randomUUID(),
         kind: request.kind,
         label: request.label,
-        walletAddress,
-        tokenAccount: walletAddress ?? fakeBase58(),
+        walletAddress: request.walletAddress ?? session.recipient.wallet,
+        tokenAccount: fakeBase58(), // the backend derives the USDC token account (ATA)
         verified: false,
         // Only the masked hint is kept, mirroring the API which never returns the number.
         ...(request.payoutMsisdn ? { payoutHint: maskPhone(request.payoutMsisdn) } : {}),
@@ -232,8 +244,17 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       const version = (state.rule?.version ?? 0) + 1
       state.pendingRule = { version, shares: named }
       commit()
-      const unsigned = btoa(`demo-unsigned-rule-v${version}`)
-      return { ruleVersion: version, unsignedTx: unsigned, baseUnsignedTx: unsigned, perUnsignedTx: null, teeValidator: null, saltHex: null, commitmentHex: '0'.repeat(64) }
+      const unsignedTx = btoa(`demo-unsigned-rule-v${version}`)
+      // Demo shape of the PER prepare response: no private-rule transaction, no salt.
+      return {
+        ruleVersion: version,
+        unsignedTx,
+        baseUnsignedTx: unsignedTx,
+        perUnsignedTx: null,
+        teeValidator: null,
+        saltHex: null,
+        commitmentHex: '0'.repeat(64),
+      }
     },
 
     async confirmRule({ ruleVersion }) {
@@ -265,7 +286,7 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
         id,
         link: `${window.location.origin}/pay/@${handle}/${id}`,
         status: 'open',
-        onchainStatus: 'created',
+        onchainStatus: 'lazy',
         amountBase: request.amountBase,
         mint: fakeBase58(),
         onchainPda: fakeBase58(),
@@ -308,10 +329,9 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       // Only the owner may see allocations and payouts.
       if (stored.recipientId !== session.recipient.id) throw fail(404, 'NOT_FOUND', 'Invoice not found')
 
-      const receipt: PrivateReceiptResponse = {
+      const receipt: OwnerReceipt = {
         invoiceId,
         invoiceStatus: statusOf(stored),
-        onchainStatus: stored.paidAt ? 'completed' : 'created',
         amountBase: stored.invoice.amountBase,
         distribution: null,
         payouts: [],
@@ -329,15 +349,11 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
           payoutStatus === 'awaiting_distribution'
             ? null
             : `SIM-${share.destinationId.slice(0, 8).toUpperCase()}`,
-        onchainSettledSig: null,
-        onchainRefundSig: null,
       }))
       if (elapsed >= SPLIT_AT) {
         const amounts = splitAmount(stored.invoice.amountBase, stored.shares)
         receipt.distribution = {
           signature: stored.signature,
-          perSignature: null,
-          shieldedStatus: 'completed',
           amounts: stored.shares.map((share, i) => ({
             destinationId: share.destinationId,
             label: share.label,
@@ -363,7 +379,7 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
         invoiceId: stored.invoice.id,
         handle: stored.handle,
         amountBase: stored.invoice.amountBase,
-        status: statusOf(stored),
+        invoiceStatus: statusOf(stored),
       }
       return checkout
     },
@@ -372,6 +388,9 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       await wait(700)
       sync()
       const stored = findInvoice(invoiceId, handle.replace(/^@/, '').toLowerCase())
+      if (stored.paidAt !== null) {
+        throw fail(409, 'ALREADY_PAID', 'A payment for this invoice is already in progress')
+      }
       const status = statusOf(stored)
       if (status === 'expired') throw fail(410, 'INVOICE_EXPIRED', 'Invoice has expired')
       if (status !== 'open') throw fail(409, 'INVOICE_NOT_OPEN', `Invoice is ${status}`)
@@ -388,16 +407,21 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       const settled = stored.paidAt !== null && Date.now() - stored.paidAt >= SPLIT_AT
       const receipt: PublicReceipt = {
         invoiceId: stored.invoice.id,
+        invoiceStatus: statusOf(stored),
         amountBase: stored.invoice.amountBase,
-        status: statusOf(stored),
         signature: settled ? stored.signature : null,
-        simulated: true,
       }
       return receipt
     },
   }
 
-  return { api, publicApi }
+  /** True when this browser's demo store holds the invoice (otherwise it lives on the backend). */
+  const hasInvoice = (invoiceId: string): boolean => {
+    sync()
+    return state.invoices.some((item) => item.invoice.id === invoiceId)
+  }
+
+  return { api, publicApi, hasInvoice }
 }
 
 export const mockBackend = createMockBackend()

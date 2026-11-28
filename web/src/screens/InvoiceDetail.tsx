@@ -3,8 +3,7 @@ import { Link } from '../components/Link.tsx'
 import { Loading, Notice } from '../components/Shell.tsx'
 import { Signature } from '../components/Signature.tsx'
 import { api } from '../data/index.ts'
-import type { PayoutStatus } from '../data/types.ts'
-import type { PrivateReceiptResponse } from '../lib/contract.ts'
+import type { OwnerReceipt, PayoutStatus } from '../data/types.ts'
 import { KIND_LABEL, PAYOUT_LABEL } from '../lib/format.ts'
 import { formatUsdc } from '../lib/money.ts'
 import { receiptPath } from '../router.ts'
@@ -17,7 +16,7 @@ function payoutTone(status: PayoutStatus): 'ok' | 'pending' | 'bad' {
   return 'pending'
 }
 
-function isFinal(receipt: PrivateReceiptResponse): boolean {
+function isFinal(receipt: OwnerReceipt): boolean {
   if (receipt.invoiceStatus !== 'paid') return true // nothing in flight
   return (
     receipt.distribution !== null &&
@@ -28,7 +27,7 @@ function isFinal(receipt: PrivateReceiptResponse): boolean {
 // RECIPIENT SCREEN (behind sign-in). The full breakdown of one of the recipient's own invoices:
 // where each share went and how the mobile money payout is doing. Never shown to payers.
 export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
-  const [receipt, setReceipt] = useState<PrivateReceiptResponse | null>(null)
+  const [receipt, setReceipt] = useState<OwnerReceipt | null>(null)
   const [missing, setMissing] = useState(false)
 
   useEffect(() => {
