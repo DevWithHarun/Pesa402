@@ -76,17 +76,19 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 const fail = (status: number, code: string, message: string) =>
   new ApiRequestError(status, code, message)
 
+// Mirrors the backend: an invoice reads 'paid' only after the worker confirms the split,
+// a few seconds after the payment. Until then a paid-but-unconfirmed invoice still reads 'open'.
 function statusOf(stored: StoredInvoice): InvoiceStatus {
-  if (stored.paidAt !== null) return 'paid'
+  if (stored.paidAt !== null) return Date.now() - stored.paidAt >= SPLIT_AT ? 'paid' : 'open'
   const { expiresAt } = stored.invoice
   if (expiresAt && new Date(expiresAt).getTime() < Date.now()) return 'expired'
   return stored.invoice.status
 }
 
 // Simulated timeline after a demo payment, in milliseconds.
-const SPLIT_AT = 1500
-const PROCESSING_AT = 3500
-const DELIVERED_AT = 6000
+const SPLIT_AT = 3000
+const PROCESSING_AT = 5000
+const DELIVERED_AT = 7500
 
 function payoutStatusAt(elapsed: number): PayoutStatus {
   if (elapsed < SPLIT_AT) return 'awaiting_distribution'
@@ -95,7 +97,11 @@ function payoutStatusAt(elapsed: number): PayoutStatus {
   return 'delivered'
 }
 
-export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi } {
+export function createMockBackend(): {
+  api: RecipientApi
+  publicApi: PublicApi
+  hasInvoice: (invoiceId: string) => boolean
+} {
   let state = load()
   const commit = () => save(state)
   // Re-read before every call so tabs in the same browser stay in sync.
@@ -382,6 +388,9 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       await wait(700)
       sync()
       const stored = findInvoice(invoiceId, handle.replace(/^@/, '').toLowerCase())
+      if (stored.paidAt !== null) {
+        throw fail(409, 'ALREADY_PAID', 'A payment for this invoice is already in progress')
+      }
       const status = statusOf(stored)
       if (status === 'expired') throw fail(410, 'INVOICE_EXPIRED', 'Invoice has expired')
       if (status !== 'open') throw fail(409, 'INVOICE_NOT_OPEN', `Invoice is ${status}`)
@@ -406,7 +415,13 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
     },
   }
 
-  return { api, publicApi }
+  /** True when this browser's demo store holds the invoice (otherwise it lives on the backend). */
+  const hasInvoice = (invoiceId: string): boolean => {
+    sync()
+    return state.invoices.some((item) => item.invoice.id === invoiceId)
+  }
+
+  return { api, publicApi, hasInvoice }
 }
 
 export const mockBackend = createMockBackend()

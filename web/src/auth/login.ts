@@ -26,11 +26,17 @@ export class LoginNotConnectedError extends Error {
 }
 
 /**
- * OKELO: connect Privy here. Replace the body of `login` with:
- *   1. Privy login for `method` (email / google / twitter / discord) to get the embedded Solana wallet.
- *   2. POST /auth/nonce { wallet }                 -> { nonce, message }
- *   3. Privy useSignMessage (Solana) over the exact `message` bytes -> signature, base58-encode it.
- *   4. POST /auth/verify { wallet, nonce, signature } -> VerifyResponse, and return it.
+ * OKELO: connect Privy here. The backend on main accepts a Privy access token directly
+ * (api/src/middleware/requireAuth.ts): no nonce or message signing is needed for Privy users.
+ * Replace the body of `login` with:
+ *   1. Privy login for `method` (email / google / twitter / discord), creating the embedded
+ *      Solana wallet on first login. The backend rejects a Privy user with no Solana wallet.
+ *   2. token = await getAccessToken()
+ *   3. GET /me with `Authorization: Bearer <token>` -> { id, wallet, handle, privyDid }.
+ *      The first call creates the recipient. Return { token, recipient: <that body> }.
+ * Privy access tokens are short-lived, so live API calls should get a fresh one from
+ * getAccessToken() rather than reuse this token. POST /auth/nonce + /auth/verify (SIWS JWT) stays
+ * for headless clients and agents.
  * Privy's hooks need <PrivyProvider> around <App /> in src/main.tsx; if the hook must live in a
  * component, keep this LoginHandler type and pass your implementation to <SignIn login={...} />.
  * Until then the buttons report "not connected" and never pretend a login succeeded.

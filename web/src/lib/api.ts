@@ -46,6 +46,22 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   return data as T
 }
 
+/**
+ * Like apiFetch, but never throws on an HTTP status: callers that treat non-2xx codes as data
+ * (the x402 402 response, 409/410 on checkout) read `status` and `data` themselves.
+ */
+export async function apiRequest(
+  path: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<{ status: number; data: unknown }> {
+  if (!API_BASE_URL) {
+    throw new Error('VITE_API_BASE_URL is not set. Copy web/.env.example to web/.env.local.')
+  }
+  const res = await fetch(`${API_BASE_URL}${path}`, { signal: options.signal })
+  const data: unknown = await res.json().catch(() => null)
+  return { status: res.status, data }
+}
+
 export interface HealthResponse {
   ok: boolean
 }

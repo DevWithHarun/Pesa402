@@ -21,7 +21,10 @@ export interface PublicApi {
 
   /** Live: GET /invoices/:id/receipt, paired with the handle from the checkout URL. */
   getCheckout(handle: string, invoiceId: string): Promise<PublicCheckout>
-  /** Demo only: stands in for an x402 payment (GET /pay/@handle/:id with X-PAYMENT). */
-  payDemo(handle: string, invoiceId: string): Promise<{ invoiceId: string }>
+  /**
+   * Demo only: stands in for an x402 payment (GET /pay/@handle/:id with X-PAYMENT).
+   * Absent on the live backend, where payers use an x402 client or agent.
+   */
+  payDemo?(handle: string, invoiceId: string): Promise<{ invoiceId: string }>
   getReceipt(invoiceId: string): Promise<PublicReceipt> // GET /invoices/:id/receipt
 }

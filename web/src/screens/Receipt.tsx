@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from '../components/Link.tsx'
 import { Loading, PublicShell } from '../components/Shell.tsx'
 import { Signature } from '../components/Signature.tsx'
-import { publicApi } from '../data/public.ts'
-import type { PublicReceipt } from '../data/publicTypes.ts'
+import { publicApiFor } from '../data/public.ts'
+import { usePublicReceipt } from '../data/usePublicReceipt.ts'
+import { ApiRequestError } from '../lib/api.ts'
 import { copyText } from '../lib/format.ts'
 import { formatUsdc } from '../lib/money.ts'
-
-const POLL_MS = 1000
 
 interface ReceiptProps {
   invoiceId: string
@@ -19,40 +18,19 @@ interface ReceiptProps {
 }
 
 // PUBLIC SCREEN. Shows amount, status and the transaction signature.
-// It only ever sees PublicReceipt: no allocations, no destinations, no payout details.
+// It only ever sees PublicReceipt (GET /invoices/:id/receipt): no allocations or destinations.
 export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
-  const [receipt, setReceipt] = useState<PublicReceipt | null>(null)
-  const [missing, setMissing] = useState(false)
+  const source = useMemo(() => publicApiFor(invoiceId), [invoiceId])
+  const demo = source.payDemo !== undefined
+  const { receipt, error } = usePublicReceipt(source, invoiceId, { enabled: true })
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    let timer: number | undefined
-    const poll = async () => {
-      try {
-        const next = await publicApi.getReceipt(invoiceId)
-        if (cancelled) return
-        setReceipt(next)
-        // Paid but not yet settled: keep checking until the signature arrives.
-        if (next.invoiceStatus === 'paid' && next.signature === null) {
-          timer = window.setTimeout(poll, POLL_MS)
-        }
-      } catch {
-        if (!cancelled) setMissing(true)
-      }
-    }
-    void poll()
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [invoiceId])
-
-  if (missing) {
+  const notFound = !receipt && error instanceof ApiRequestError && error.status === 404
+  if (notFound) {
     return (
-      <PublicShell>
+      <PublicShell demo={demo}>
         <h1>Receipt not found</h1>
-        <p className="lede">Demo receipts only exist in the browser that created the invoice.</p>
+        <p className="lede">This link doesn’t match an invoice.</p>
         <Link href="/" className="btn btn-secondary">
           Go to Pesa402
         </Link>
@@ -62,28 +40,27 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
 
   if (!receipt) {
     return (
-      <PublicShell>
-        <Loading label="Loading receipt…" />
+      <PublicShell demo={demo}>
+        <Loading label={error ? 'Still trying to reach the server…' : 'Loading receipt…'} />
       </PublicShell>
     )
   }
 
-  const paid = receipt.invoiceStatus === 'paid'
-  const settled = paid && receipt.signature !== null
+  const status = receipt.invoiceStatus
+  const paid = status === 'paid'
+  const tone = paid ? 'ok' : status === 'open' ? 'pending' : 'bad'
+  const label = paid ? 'Paid' : status === 'open' ? 'Awaiting payment' : status
 
   return (
-    <PublicShell>
+    <PublicShell demo={demo}>
       <p className="eyebrow">Receipt · invoice {invoiceId.slice(0, 8)}</p>
-      <h1>{paid ? 'Payment received' : `Invoice ${receipt.invoiceStatus}`}</h1>
+      <h1>{paid ? 'Payment received' : status === 'open' ? 'Not paid yet' : `Invoice ${status}`}</h1>
 
       <div className="card card-tint pay-card">
         <div className="pay-card-head">
           <p className="card-label">{paid ? 'Paid' : 'Amount'}</p>
-          <span
-            className="status"
-            data-tone={settled ? 'ok' : receipt.invoiceStatus === 'open' || paid ? 'pending' : 'bad'}
-          >
-            {settled ? 'Settled' : paid ? 'Settling…' : receipt.invoiceStatus}
+          <span className="status" data-tone={tone}>
+            {label}
           </span>
         </div>
         <p className="amount amount-xl">
@@ -91,12 +68,14 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
         </p>
       </div>
 
-      {paid &&
-        (receipt.signature !== null ? (
-          <Signature value={receipt.signature} simulated={publicApi.simulated} />
-        ) : (
-          <Loading label="Waiting for the payment to settle…" />
-        ))}
+      {receipt.signature !== null && (
+        <Signature value={receipt.signature} simulated={source.simulated} />
+      )}
+      {status === 'open' && (
+        <p className="loading" role="status">
+          This page updates once the payment is confirmed.
+        </p>
+      )}
 
       {ownerHref ? (
         <>
