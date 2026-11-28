@@ -6,6 +6,7 @@ const schema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_KEY: z.string().min(20),
   JWT_SECRET: z.string().min(32),
+  ENCRYPTION_KEY: z.string().length(64),
   SOLANA_RPC_URL: z.string().url().default('https://api.devnet.solana.com'),
   PAYOUT_PROVIDER: z.enum(['simulated', 'flutterwave', 'paystack', 'eversend']).default('simulated'),
 });
@@ -16,3 +17,4 @@ if (!parsed.success) {
   process.exit(1);
 }
 export const config = parsed.data;
+

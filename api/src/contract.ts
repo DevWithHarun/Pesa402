@@ -101,3 +101,5 @@ export type CreateInvoiceRequest = z.infer<typeof CreateInvoiceRequest>;
 export type InvoiceResponse = z.infer<typeof InvoiceResponse>;
 export type ReceiptResponse = z.infer<typeof ReceiptResponse>;
 export type ApiError = z.infer<typeof ApiError>;
+
+export const SetHandleRequest = z.object({ handle: Handle });
