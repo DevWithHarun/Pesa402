@@ -9,8 +9,10 @@ import { db } from './db.js';
 import { authRouter } from './auth.js';
 import { meRouter } from './routes/me.js';
 import { rulesRouter } from './routes/rules.js';
+import { agentRouter } from './routes/agent.js';
 import { payRouter } from './routes/pay.js';
-import { invoicesRouter, receiptRouter } from './routes/invoices.js';
+import { invoicesRouter } from './routes/invoices.js';
+import { receiptRouter } from './routes/receipts.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { startWorker } from './workerLoop.js';
 
@@ -43,6 +45,7 @@ app.get('/health/db', async (_req, res) => {
 app.use(authRouter);
 app.use(meRouter);
 app.use(rulesRouter);
+app.use(agentRouter);
 app.use(payRouter);
 app.use(receiptRouter);
 app.use(invoicesRouter);

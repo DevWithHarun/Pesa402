@@ -147,3 +147,11 @@ export type PrivateReceiptResponse = z.infer<typeof PrivateReceiptResponse>;
 export type ApiError = z.infer<typeof ApiError>;
 
 export const SetHandleRequest = z.object({ handle: Handle });
+
+export const PublicReceiptResponse = z.object({
+  invoiceId: z.string().uuid(),
+  invoiceStatus: InvoiceStatus,
+  amountBase: BaseUnits,
+  signature: z.string().nullable(),
+});
+export type PublicReceiptResponse = z.infer<typeof PublicReceiptResponse>;

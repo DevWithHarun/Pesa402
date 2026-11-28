@@ -21,12 +21,7 @@ const token = (await call('POST', '/auth/verify', { wallet, nonce: n.nonce, sign
 await call('PUT', '/me/handle', { handle: 'amina_' + Math.floor(Math.random() * 100000) }, token);
 
 const mk = async (kind: string, label: string, extra: object = {}) =>
-  (await call('POST', '/destinations', {
-    kind,
-    label,
-    ...(kind === 'mobile_money' ? {} : { walletAddress: bs58.encode(nacl.randomBytes(32)) }),
-    ...extra,
-  }, token)).body.id as string;
+  (await call('POST', '/destinations', { kind, label, tokenAccount: bs58.encode(nacl.randomBytes(32)), ...extra }, token)).body.id as string;
 const mm = await mk('mobile_money', 'M-Pesa', { payoutMsisdn: '+254712345678' });
 const sv = await mk('savings', 'Savings');
 const fam = await mk('shared', 'Family');
@@ -64,9 +59,9 @@ console.log('4. pay again (should be 409):', again.status, again.body.error?.cod
 for (let i = 0; i < 15; i++) {
   await distributeTick();
   await tick();
-  const r = (await call('GET', `/invoices/${inv.id}/receipt`)).body;
+  const r = (await call('GET', `/invoices/${inv.id}/receipt/full`, undefined, token)).body;
   console.log('round', i, '| invoice:', r.invoiceStatus, '| payouts:', r.payouts.map((p: any) => p.status).join(',') || 'none');
   if (r.payouts.length && r.payouts.every((p: any) => ['delivered', 'failed'].includes(p.status))) break;
   await new Promise(r => setTimeout(r, 1500));
 }
-console.log(JSON.stringify((await call('GET', `/invoices/${inv.id}/receipt`)).body, null, 2));
+console.log(JSON.stringify((await call('GET', `/invoices/${inv.id}/receipt/full`, undefined, token)).body, null, 2));
