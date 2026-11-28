@@ -25,3 +25,5 @@ Rules: GET /rules/current, POST /rules/prepare, POST /rules/confirm. Invoices: G
 Pay: GET /pay/@handle/:invoiceId returns HTTP 402 with payment terms (accepts[0]). Pay by sending the X-PAYMENT header, then GET the receipt. Facilitator and chain are MOCKS for now.
 
 Receipts: GET /invoices/:id/receipt is public and shows only invoiceId, invoiceStatus, amountBase and signature. GET /invoices/:id/receipt/full needs the login token and shows the split and payout status. The split is still visible on-chain in an explorer, so say "not shown to the payer", not "private".
+
+Agents: PUT /me/agent-settings { accepts, maxBase } (login required) lets a recipient accept agent payments. POST /agent/invoices { handle, amountBase, memo } with header x-agent-key creates an invoice, capped by the lower of the key's limit and the recipient's limit. Then the agent pays the returned link over x402.
