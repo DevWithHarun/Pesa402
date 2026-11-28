@@ -59,9 +59,9 @@ console.log('4. pay again (should be 409):', again.status, again.body.error?.cod
 for (let i = 0; i < 15; i++) {
   await distributeTick();
   await tick();
-  const r = (await call('GET', `/invoices/${inv.id}/receipt`)).body;
+  const r = (await call('GET', `/invoices/${inv.id}/receipt/full`, undefined, token)).body;
   console.log('round', i, '| invoice:', r.invoiceStatus, '| payouts:', r.payouts.map((p: any) => p.status).join(',') || 'none');
   if (r.payouts.length && r.payouts.every((p: any) => ['delivered', 'failed'].includes(p.status))) break;
   await new Promise(r => setTimeout(r, 1500));
 }
-console.log(JSON.stringify((await call('GET', `/invoices/${inv.id}/receipt`)).body, null, 2));
+console.log(JSON.stringify((await call('GET', `/invoices/${inv.id}/receipt/full`, undefined, token)).body, null, 2));

@@ -4,7 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "typecheck": "tsc --noEmit",
+    "setup:deploy-env": "tsx scripts/setup-deploy-env.ts",
+    "init-global": "tsx scripts/init-global.ts",
+    "test:unit": "PESA402_TEST=1 node --import tsx --test tests/auth-and-api.test.ts",
+    "test:surfpool": "PESA402_TEST=1 node --import tsx --test tests/surfpool-contract.test.ts",
+    "test": "npm run typecheck && npm run test:unit && npm run test:surfpool",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "tsx src/server.ts",
@@ -15,7 +20,18 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@magicblock-labs/ephemeral-rollups-sdk": "^0.20.0",
+    "@privy-io/node": "^0.42.0",
+    "@solana-program/memo": "^0.16.0",
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.18.0",
+    "@solana/keychain": "^2.0.0",
+    "@solana/keychain-core": "^2.0.0",
+    "@solana/keychain-kit-plugin": "^2.0.0",
+    "@solana/keychain-privy": "^2.0.0",
     "@solana/kit": "^8.6.0",
+    "@solana/kit-plugin-rpc": "^0.23.0",
+    "@solana/kit-plugin-signer": "^0.23.0",
     "@supabase/supabase-js": "^2.119.2",
     "bs58": "^6.0.0",
     "cors": "^2.8.6",
@@ -29,12 +45,21 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@codama/nodes-from-anchor": "^1.5.6",
+    "@codama/renderers-js": "^2.9.1",
+    "@solana/surfpool": "^1.7.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
+    "codama": "^1.11.0",
     "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "@privy-io/node": {
+      "@solana/kit": "$@solana/kit"
+    }
   }
 }

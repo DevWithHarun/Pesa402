@@ -5,3 +5,11 @@ target
 test-ledger
 *-keypair.json
 id.json
+agent/.spend.json
+node_modules
+.env
+target
+.anchor
+test-ledger
+*-keypair.json
+id.json

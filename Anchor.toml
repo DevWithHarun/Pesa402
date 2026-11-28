@@ -1,0 +1,23 @@
+[toolchain]
+anchor_version = "1.1.2"
+solana_version = "3.1.10"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+pesa402 = "44ZBxX51WD2hqdXnWBHna7QGJLQYEpUyvrb9mVdrAo1a"
+
+[programs.devnet]
+pesa402 = "44ZBxX51WD2hqdXnWBHna7QGJLQYEpUyvrb9mVdrAo1a"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[test.validator]
+url = "https://rpc.magicblock.app/devnet"
