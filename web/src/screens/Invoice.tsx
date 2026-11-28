@@ -21,6 +21,7 @@ export function Invoice({ session }: { session: Session }) {
   const [created, setCreated] = useState<InvoiceResponse | null>(null)
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
   const [history, setHistory] = useState<InvoiceListItem[]>([])
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,10 +30,14 @@ export function Invoice({ session }: { session: Session }) {
     api
       .listInvoices()
       .then((list) => {
-        if (!cancelled) setHistory(list)
+        if (!cancelled) {
+          setHistory(list)
+          setHistoryError(null)
+        }
       })
-      .catch(() => {
-        // History is secondary; the form still works without it.
+      .catch((err: unknown) => {
+        // The form still works, but say the list could not load rather than show nothing.
+        if (!cancelled) setHistoryError(errorMessage(err))
       })
     return () => {
       cancelled = true
@@ -85,7 +90,7 @@ export function Invoice({ session }: { session: Session }) {
           <p className="lede">Send this link to your client. It opens the payment page directly.</p>
 
           <div className="card card-tint">
-            <p className="card-label">Demo invoice for @{handle}</p>
+            <p className="card-label">Invoice for @{handle}</p>
             <p className="amount">
               {formatUsdc(created.amountBase)} <span>USDC</span>
             </p>
@@ -158,10 +163,12 @@ export function Invoice({ session }: { session: Session }) {
           {error && <Notice tone="error">{error}</Notice>}
 
           <button type="submit" className="btn btn-primary" disabled={!valid || busy}>
-            {busy ? 'Creating…' : 'Create demo invoice'}
+            {busy ? 'Creating…' : 'Create invoice'}
           </button>
         </form>
       )}
+
+      {historyError && <Notice tone="error">Couldn’t load earlier invoices: {historyError}</Notice>}
 
       {earlier.length > 0 && (
         <section className="section">

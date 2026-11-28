@@ -3,7 +3,6 @@ import type { FormEvent } from 'react'
 import { Link } from '../components/Link.tsx'
 import { Loading, Notice } from '../components/Shell.tsx'
 import { api } from '../data/index.ts'
-import { fakeBase58 } from '../data/mockApi.ts'
 import type { Destination, DestinationKind } from '../data/types.ts'
 import { KIND_LABEL, errorMessage, shortAddress } from '../lib/format.ts'
 
@@ -25,7 +24,7 @@ export function DestinationSummary({ destination }: { destination: Destination }
         <span className="dest-detail">
           {KIND_LABEL[destination.kind]} ·{' '}
           {destination.kind === 'mobile_money'
-            ? (destination.payoutHint ?? 'phone hidden')
+            ? (destination.payoutHint ?? 'phone on file, hidden')
             : shortAddress(destination.walletAddress ?? destination.tokenAccount)}
         </span>
       </span>
@@ -152,8 +151,7 @@ export function Destinations() {
                 autoComplete="off"
               />
               <span className="hint">
-                With country code. Use a made-up number in the demo. It is masked everywhere after
-                you save.
+                With country code. It is stored encrypted and masked everywhere after you save.
               </span>
             </label>
           ) : (
@@ -168,11 +166,7 @@ export function Destinations() {
                 autoCorrect="off"
                 spellCheck={false}
               />
-              <span className="hint">
-                <button type="button" className="link-button" onClick={() => setAddress(fakeBase58())}>
-                  Use a demo address
-                </button>
-              </span>
+              <span className="hint">Your Solana wallet address. USDC lands in its token account.</span>
             </label>
           )}
 

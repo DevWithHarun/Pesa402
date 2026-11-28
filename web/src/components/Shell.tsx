@@ -16,20 +16,11 @@ export function Brand({ href = '/' }: { href?: string }) {
   )
 }
 
-export function DemoChip() {
-  return (
-    <span className="chip chip-demo" title="Fictional data. No real money moves.">
-      Demo
-    </span>
-  )
-}
-
 interface RecipientShellProps {
   steps: readonly Step[]
   currentIndex: number
   allowedIndex: number
   handle: string | null
-  demo: boolean
   /** Use the wider desktop column (split editor, invoice breakdown). */
   wide?: boolean
   onReset: () => void
@@ -38,14 +29,13 @@ interface RecipientShellProps {
 
 /** Frame for the signed-in recipient screens: brand, progress, content. */
 export function RecipientShell(props: RecipientShellProps) {
-  const { steps, currentIndex, allowedIndex, handle, demo, wide, onReset, children } = props
+  const { steps, currentIndex, allowedIndex, handle, wide, onReset, children } = props
   return (
     <div className={wide ? 'page page-wide' : 'page'}>
       <header className="topbar">
         <Brand />
         <div className="topbar-meta">
           {handle && <span className="handle-tag">@{handle}</span>}
-          {demo && <DemoChip />}
         </div>
       </header>
 
@@ -79,9 +69,8 @@ export function RecipientShell(props: RecipientShellProps) {
       <main className="content">{children}</main>
 
       <footer className="footnote">
-        {demo ? 'Demo data stays in this browser. ' : ''}
         <button type="button" className="link-button" onClick={onReset}>
-          {demo ? 'Reset demo' : 'Sign out'}
+          Sign out
         </button>
       </footer>
     </div>
@@ -89,13 +78,12 @@ export function RecipientShell(props: RecipientShellProps) {
 }
 
 /** Focused frame for the public payer screens (checkout and receipt): one card, one action. */
-export function PublicShell({ demo, children }: { demo: boolean; children: ReactNode }) {
+export function PublicShell({ children }: { children: ReactNode }) {
   return (
     <div className="page page-focus">
       <main className="content focus-card">
         <header className="topbar topbar-card">
           <Brand />
-          <div className="topbar-meta">{demo && <DemoChip />}</div>
         </header>
         {children}
       </main>

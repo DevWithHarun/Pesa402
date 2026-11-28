@@ -16,8 +16,8 @@ export type RuleShare = PrepareRuleRequest['shares'][number]
 export type Recipient = VerifyResponse['recipient']
 
 export interface Session {
-  /** 'demo' = fictional data in this browser. 'live' = signed in through the real backend. */
-  mode: 'demo' | 'live'
+  /** Signed in through the deployed backend. */
+  mode: 'live'
   recipient: Recipient
 }
 
@@ -72,8 +72,7 @@ export interface ConfirmRule {
 }
 
 /**
- * Authenticated recipient calls. Phase 2 uses the mock in mockApi.ts; a live implementation
- * calls apiFetch() against the routes in api/API.md. Payer-facing screens must not use this:
+ * Authenticated recipient calls against the routes in api/API.md (see liveRecipientApi.ts). Payer-facing screens must not use this:
  * they get PublicApi from ./public.ts.
  */
 export interface RecipientApi {
@@ -81,7 +80,6 @@ export interface RecipientApi {
   readonly simulated: boolean
 
   getSession(): Promise<Session | null>
-  startDemo(): Promise<Session>
   /** Called with the result of the real login (POST /auth/verify). */
   adoptLogin(result: VerifyResponse): Promise<Session>
   signOut(): Promise<void>

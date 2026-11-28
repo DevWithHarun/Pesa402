@@ -118,7 +118,9 @@ export function RuleEditor() {
     try {
       const prepared = await api.prepareRule({ shares })
       // Live: the wallet signs prepared.unsignedTx and the signature goes to /rules/confirm.
-      await api.confirmRule({ ruleVersion: prepared.ruleVersion, signature: 'demo-no-signature' })
+      // Registering the rule needs the wallet to sign and send prepared.baseUnsignedTx (and
+      // perUnsignedTx when present). The live adapter reports that this step isn't connected.
+      await api.confirmRule({ ruleVersion: prepared.ruleVersion, signature: '' })
       navigate('/invoice')
     } catch (err) {
       setError(errorMessage(err))
@@ -241,7 +243,7 @@ export function RuleEditor() {
           >
             {busy ? 'Approving…' : 'Approve split'}
           </button>
-          <p className="hint center">Demo approval. No wallet signature is requested.</p>
+          <p className="hint center">The server checks the split before it is registered.</p>
         </aside>
       </div>
     </>

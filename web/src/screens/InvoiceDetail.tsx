@@ -87,13 +87,14 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
         <div className="detail-grid">
           <section className="section">
             <div className="section-head">
-              <h2>1. USDC settlement</h2>
+              <h2>1. Solana payment (USDC)</h2>
               <span className="status" data-tone={distribution ? 'ok' : 'pending'}>
-                {distribution ? 'Split done' : 'Splitting…'}
+                {distribution ? 'Confirmed on Solana' : 'Confirming…'}
               </span>
             </div>
             <p className="hint">
-              Divided by your rule. {api.simulated && 'In this demo the chain is simulated.'}
+              The USDC payment is confirmed and split by your rule on Solana. This does not mean
+              the mobile money has reached the phone.
             </p>
             {distribution ? (
               <>
@@ -117,10 +118,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
 
           <section className="section">
             <div className="section-head">
-              <h2>2. Mobile money payout</h2>
+              <h2>2. Mobile money delivery</h2>
             </div>
             <p className="hint">
-              Separate from settlement: the mobile money share is paid out to the phone afterwards.
+              Tracked separately: the mobile money share is sent to the phone after the Solana
+              payment confirms. Only “Delivered” means it reached the phone.
             </p>
             {payouts.length === 0 ? (
               <p className="empty">

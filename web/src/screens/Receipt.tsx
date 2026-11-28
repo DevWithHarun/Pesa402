@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from '../components/Link.tsx'
 import { Loading, PublicShell } from '../components/Shell.tsx'
 import { Signature } from '../components/Signature.tsx'
-import { publicApiFor } from '../data/public.ts'
+import { publicApi } from '../data/public.ts'
 import { usePublicReceipt } from '../data/usePublicReceipt.ts'
 import { ApiRequestError } from '../lib/api.ts'
 import { copyText } from '../lib/format.ts'
@@ -20,15 +20,13 @@ interface ReceiptProps {
 // PUBLIC SCREEN. Shows amount, status and the transaction signature.
 // It only ever sees PublicReceipt (GET /invoices/:id/receipt): no allocations or destinations.
 export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
-  const source = useMemo(() => publicApiFor(invoiceId), [invoiceId])
-  const demo = source.payDemo !== undefined
-  const { receipt, error } = usePublicReceipt(source, invoiceId, { enabled: true })
+  const { receipt, error } = usePublicReceipt(publicApi, invoiceId, { enabled: true })
   const [copied, setCopied] = useState(false)
 
   const notFound = !receipt && error instanceof ApiRequestError && error.status === 404
   if (notFound) {
     return (
-      <PublicShell demo={demo}>
+      <PublicShell>
         <h1>Receipt not found</h1>
         <p className="lede">This link doesn’t match an invoice.</p>
         <Link href="/" className="btn btn-secondary">
@@ -40,7 +38,7 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
 
   if (!receipt) {
     return (
-      <PublicShell demo={demo}>
+      <PublicShell>
         <Loading label={error ? 'Still trying to reach the server…' : 'Loading receipt…'} />
       </PublicShell>
     )
@@ -52,7 +50,7 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
   const label = paid ? 'Paid' : status === 'open' ? 'Awaiting payment' : status
 
   return (
-    <PublicShell demo={demo}>
+    <PublicShell>
       <p className="eyebrow">Receipt · invoice {invoiceId.slice(0, 8)}</p>
       <h1>{paid ? 'Payment received' : status === 'open' ? 'Not paid yet' : `Invoice ${status}`}</h1>
 
@@ -69,7 +67,7 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
       </div>
 
       {receipt.signature !== null && (
-        <Signature value={receipt.signature} simulated={source.simulated} />
+        <Signature value={receipt.signature} simulated={publicApi.simulated} />
       )}
       {status === 'open' && (
         <p className="loading" role="status">

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from '../components/Link.tsx'
 import { Loading, Notice, PublicShell } from '../components/Shell.tsx'
-import { publicApiFor } from '../data/public.ts'
+import { publicApi } from '../data/public.ts'
 import type { PublicCheckout } from '../data/publicTypes.ts'
 import { usePublicReceipt } from '../data/usePublicReceipt.ts'
 import { API_BASE_URL, ApiRequestError } from '../lib/api.ts'
@@ -12,19 +12,13 @@ import { receiptPath } from '../router.ts'
 // PUBLIC SCREEN. Shows the recipient and the invoice amount, plus the payment action.
 // It only ever sees PublicCheckout / PublicReceipt: no split, no destinations, no memo.
 export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: string }) {
-  const source = useMemo(() => publicApiFor(invoiceId), [invoiceId])
-  const demo = source.payDemo !== undefined
-
   const [view, setView] = useState<PublicCheckout | null>(null)
   const [loadError, setLoadError] = useState<{ notFound: boolean; message: string } | null>(null)
-  const [submitted, setSubmitted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    source
+    publicApi
       .getCheckout(handle, invoiceId)
       .then((result) => {
         if (!cancelled) setView(result)
@@ -37,31 +31,18 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
     return () => {
       cancelled = true
     }
-  }, [source, handle, invoiceId])
+  }, [handle, invoiceId])
 
-  // Poll the public receipt while the invoice is open: after a demo payment, or on the live
-  // backend where an agent or x402 client can pay this link at any moment.
-  const polling = view?.invoiceStatus === 'open' && (submitted || !demo)
-  const { receipt } = usePublicReceipt(source, invoiceId, { enabled: polling })
+  // Poll the public receipt while the invoice is open: an agent or x402 client can pay this
+  // link at any moment. Stops on a final status or when the user leaves.
+  const { receipt } = usePublicReceipt(publicApi, invoiceId, {
+    enabled: view?.invoiceStatus === 'open',
+  })
   const status = receipt?.invoiceStatus ?? view?.invoiceStatus
-
-  const pay = async () => {
-    if (!source.payDemo) return
-    setBusy(true)
-    setError(null)
-    try {
-      await source.payDemo(handle, invoiceId)
-      setSubmitted(true)
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   if (loadError) {
     return (
-      <PublicShell demo={demo}>
+      <PublicShell>
         <h1>{loadError.notFound ? 'Invoice not found' : 'Couldn’t load this invoice'}</h1>
         <p className="lede">
           {loadError.notFound
@@ -77,7 +58,7 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
 
   if (!view) {
     return (
-      <PublicShell demo={demo}>
+      <PublicShell>
         <Loading label="Loading invoice…" />
       </PublicShell>
     )
@@ -85,10 +66,9 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
 
   const amountText = formatUsdc(view.amountBase)
   const paymentUrl = `${API_BASE_URL}/pay/@${view.handle}/${view.invoiceId}`
-  const pending = status === 'open' && submitted
 
   return (
-    <PublicShell demo={demo}>
+    <PublicShell>
       <p className="eyebrow">Payment request</p>
       <h1>{status === 'paid' ? `@${view.handle} has been paid` : `Pay @${view.handle}`}</h1>
 
@@ -100,32 +80,13 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
               Paid
             </span>
           )}
-          {pending && (
-            <span className="status" data-tone="pending">
-              Confirming…
-            </span>
-          )}
         </div>
         <p className="amount amount-xl">
           {amountText} <span>USDC</span>
         </p>
       </div>
 
-      {error && <Notice tone="error">{error}</Notice>}
-
-      {status === 'open' && !pending && demo && (
-        <>
-          <button type="button" className="btn btn-primary" onClick={pay} disabled={busy}>
-            {busy ? 'Paying…' : `Pay ${amountText} USDC (demo)`}
-          </button>
-          <p className="hint center">
-            Demo payment: no wallet is connected and no real funds move. AI agents pay this same
-            link over x402.
-          </p>
-        </>
-      )}
-
-      {status === 'open' && !demo && (
+      {status === 'open' && (
         <>
           <button
             type="button"
@@ -139,12 +100,6 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
             updates when the payment is confirmed.
           </p>
         </>
-      )}
-
-      {pending && (
-        <p className="loading" role="status">
-          Payment sent. Waiting for the network to confirm it, usually a few seconds…
-        </p>
       )}
 
       {status === 'paid' && (

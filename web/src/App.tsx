@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { login } from './auth/login.ts'
-import { Loading, RecipientShell } from './components/Shell.tsx'
+import { Loading, Notice, RecipientShell } from './components/Shell.tsx'
 import type { Step } from './components/Shell.tsx'
 import { api } from './data/index.ts'
+import { errorMessage } from './lib/format.ts'
 import type { Session } from './data/types.ts'
 import { invoiceDetailPath, matchRoute, navigate, usePath } from './router.ts'
 import type { Route } from './router.ts'
@@ -54,16 +55,26 @@ function resolvePath(path: string, route: Route, progress: Progress): string {
 /** Everything behind sign-in. Recipient data is only ever loaded from here down. */
 function RecipientApp({ path, route }: { path: string; route: Route }) {
   const [progress, setProgress] = useState<Progress | null>(null)
+  const [loadError, setLoadError] = useState<{ path: string; message: string } | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    void loadProgress(path).then((next) => {
-      if (!cancelled) setProgress(next)
-    })
+    loadProgress(path)
+      .then((next) => {
+        if (!cancelled) {
+          setLoadError(null)
+          setProgress(next)
+        }
+      })
+      .catch((err: unknown) => {
+        // A failed request is shown, never replaced with sample data.
+        if (!cancelled) setLoadError({ path, message: errorMessage(err) })
+      })
     return () => {
       cancelled = true
     }
-  }, [path])
+  }, [path, attempt])
 
   const ready = progress !== null && progress.path === path
   const target = ready ? resolvePath(path, route, progress) : null
@@ -71,6 +82,34 @@ function RecipientApp({ path, route }: { path: string; route: Route }) {
   useEffect(() => {
     if (target !== null && target !== path) navigate(target, { replace: true })
   }, [target, path])
+
+  if (loadError && loadError.path === path) {
+    return (
+      <div className="page">
+        <main className="content">
+          <h1>Couldn’t reach Pesa402</h1>
+          <Notice tone="error">{loadError.message}</Notice>
+          <button type="button" className="btn btn-primary" onClick={() => {
+              setLoadError(null)
+              setAttempt((n) => n + 1)
+            }}>
+            Try again
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={async () => {
+              await api.signOut()
+              navigate('/', { replace: true })
+              setAttempt((n) => n + 1)
+            }}
+          >
+            Sign out
+          </button>
+        </main>
+      </div>
+    )
+  }
 
   if (!ready || target !== path) return <Loading />
 
@@ -90,7 +129,6 @@ function RecipientApp({ path, route }: { path: string; route: Route }) {
       currentIndex={isDetail ? LAST_STEP : STEPS.findIndex((step) => step.path === path)}
       allowedIndex={allowedIndex}
       handle={session.recipient.handle}
-      demo={session.mode === 'demo'}
       wide={path === '/rule' || isDetail}
       onReset={reset}
     >

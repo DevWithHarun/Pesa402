@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LOGIN_METHOD_LABEL, LoginNotConnectedError } from '../auth/login.ts'
 import type { LoginHandler, LoginMethod } from '../auth/login.ts'
+import { signInWithWallet } from '../auth/walletLogin.ts'
 import { Logo } from '../components/Logo.tsx'
 import { ProviderIcon } from '../components/ProviderIcon.tsx'
 import { Notice } from '../components/Shell.tsx'
@@ -11,7 +12,7 @@ import { navigate } from '../router.ts'
 const METHODS: LoginMethod[] = ['email', 'google', 'twitter', 'discord']
 
 export function SignIn({ login }: { login: LoginHandler }) {
-  const [busy, setBusy] = useState<LoginMethod | 'demo' | null>(null)
+  const [busy, setBusy] = useState<LoginMethod | 'wallet' | null>(null)
   const [notice, setNotice] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
 
   const signInWith = async (method: LoginMethod) => {
@@ -25,7 +26,7 @@ export function SignIn({ login }: { login: LoginHandler }) {
       if (error instanceof LoginNotConnectedError) {
         setNotice({
           tone: 'info',
-          text: `${LOGIN_METHOD_LABEL[method]} sign-in isn't connected yet. Use Explore demo to try the full flow today.`,
+          text: `${LOGIN_METHOD_LABEL[method]} sign-in isn't connected yet. Sign in with a Solana wallet for now.`,
         })
       } else {
         setNotice({ tone: 'error', text: errorMessage(error) })
@@ -35,14 +36,16 @@ export function SignIn({ login }: { login: LoginHandler }) {
     }
   }
 
-  const exploreDemo = async () => {
-    setBusy('demo')
+  // Live sign-in with an injected Solana wallet through the backend's SIWS routes.
+  const signInWithSolanaWallet = async () => {
+    setBusy('wallet')
     setNotice(null)
     try {
-      await api.startDemo()
+      await api.adoptLogin(await signInWithWallet())
       navigate('/handle')
     } catch (error) {
       setNotice({ tone: 'error', text: errorMessage(error) })
+    } finally {
       setBusy(null)
     }
   }
@@ -83,15 +86,15 @@ export function SignIn({ login }: { login: LoginHandler }) {
         <button
           type="button"
           className="btn btn-primary"
-          onClick={exploreDemo}
+          onClick={signInWithSolanaWallet}
           disabled={busy !== null}
         >
-          {busy === 'demo' ? 'Starting demo…' : 'Explore demo'}
+          {busy === 'wallet' ? 'Waiting for your wallet…' : 'Sign in with a Solana wallet'}
         </button>
-        <p className="hint center">No account needed. Fictional data, no real money.</p>
+        <p className="hint center">Phantom, Solflare or Backpack. You sign a message; no funds move.</p>
 
         <div className="divider">
-          <span>or sign in</span>
+          <span>or continue with</span>
         </div>
 
         <div className="provider-grid">
