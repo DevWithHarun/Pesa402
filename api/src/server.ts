@@ -10,7 +10,8 @@ import { authRouter } from './auth.js';
 import { meRouter } from './routes/me.js';
 import { rulesRouter } from './routes/rules.js';
 import { payRouter } from './routes/pay.js';
-import { invoicesRouter, receiptRouter } from './routes/invoices.js';
+import { invoicesRouter } from './routes/invoices.js';
+import { receiptRouter } from './routes/receipts.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { startWorker } from './workerLoop.js';
 

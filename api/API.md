@@ -23,3 +23,5 @@ Login: POST /auth/nonce returns { nonce, message }. The wallet signs the exact m
 Rules: GET /rules/current, POST /rules/prepare, POST /rules/confirm. Invoices: GET /invoices, POST /invoices. Public: GET /invoices/:id/receipt. NOTE: until the program is ready the chain layer is a MOCK, so addresses and signatures are fake.
 
 Pay: GET /pay/@handle/:invoiceId returns HTTP 402 with payment terms (accepts[0]). Pay by sending the X-PAYMENT header, then GET the receipt. Facilitator and chain are MOCKS for now.
+
+Receipts: GET /invoices/:id/receipt is public and shows only invoiceId, invoiceStatus, amountBase and signature. GET /invoices/:id/receipt/full needs the login token and shows the split and payout status. The split is still visible on-chain in an explorer, so say "not shown to the payer", not "private".
