@@ -17,3 +17,5 @@ All amounts are USDC base units as text (10 USDC = "10000000"). Errors: { error:
 
 All routes except /health, /auth/* and /pay/* need the header: Authorization: Bearer <token>
 Types live in api/src/contract.ts. Import types only, never the zod values, from the web app.
+
+Login: POST /auth/nonce returns { nonce, message }. The wallet signs the exact message text with signMessage. Send the signature base58-encoded to POST /auth/verify with wallet and nonce. Then send Authorization: Bearer <token> on later calls.
