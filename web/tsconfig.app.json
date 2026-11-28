@@ -5,6 +5,9 @@
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
     "types": ["vite/client"],
+    "paths": {
+      "zod": ["./node_modules/zod"]
+    },
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
 
