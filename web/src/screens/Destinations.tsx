@@ -36,7 +36,7 @@ export function DestinationSummary({ destination }: { destination: Destination }
 
 export function Destinations() {
   const [destinations, setDestinations] = useState<Destination[] | null>(null)
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(true)
   const [kind, setKind] = useState<DestinationKind>('mobile_money')
   const [label, setLabel] = useState('')
   const [phone, setPhone] = useState('')
