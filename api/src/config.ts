@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 const schema = z.object({
   PORT: z.coerce.number().default(3001),
+  PUBLIC_URL: z.string().url().default('http://localhost:3001'),
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_KEY: z.string().min(20),
   JWT_SECRET: z.string().min(32),
@@ -17,4 +18,5 @@ if (!parsed.success) {
   process.exit(1);
 }
 export const config = parsed.data;
+
 

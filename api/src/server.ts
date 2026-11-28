@@ -6,6 +6,8 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { authRouter } from './auth.js';
 import { meRouter } from './routes/me.js';
+import { rulesRouter } from './routes/rules.js';
+import { invoicesRouter, receiptRouter } from './routes/invoices.js';
 import { requireAuth } from './middleware/requireAuth.js';
 
 const app = express();
@@ -24,6 +26,9 @@ app.get('/health/db', async (_req, res) => {
 
 app.use(authRouter);
 app.use(meRouter);
+app.use(rulesRouter);
+app.use(receiptRouter);
+app.use(invoicesRouter);
 
 app.get('/me', requireAuth, async (_req, res, next) => {
   try {
@@ -48,5 +53,6 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 app.listen(config.PORT, () => console.log('API running on http://localhost:' + config.PORT));
+
 
 
