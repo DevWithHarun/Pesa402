@@ -26,7 +26,7 @@ export function DestinationSummary({ destination }: { destination: Destination }
           {KIND_LABEL[destination.kind]} ·{' '}
           {destination.kind === 'mobile_money'
             ? (destination.payoutHint ?? 'phone hidden')
-            : shortAddress(destination.tokenAccount)}
+            : shortAddress(destination.walletAddress ?? destination.tokenAccount)}
         </span>
       </span>
     </div>
@@ -77,9 +77,9 @@ export function Destinations() {
       const created = await api.createDestination({
         kind,
         label: label.trim(),
-        // Mobile money settles to the payout partner's USDC account. In the demo it is made up.
-        tokenAccount: isMobile ? fakeBase58() : address.trim(),
-        ...(isMobile ? { payoutMsisdn: cleanPhone } : {}),
+        // POST /destinations: mobile money sends only the phone number (USDC settles to the
+        // recipient's own login wallet first); savings and shared send their wallet address.
+        ...(isMobile ? { payoutMsisdn: cleanPhone } : { walletAddress: address.trim() }),
       })
       setDestinations([...destinations, created])
       setLabel('')
@@ -158,7 +158,7 @@ export function Destinations() {
             </label>
           ) : (
             <label className="field">
-              <span className="field-label">USDC token account</span>
+              <span className="field-label">Wallet address</span>
               <input
                 className="input input-mono"
                 value={address}

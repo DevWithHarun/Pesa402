@@ -34,7 +34,7 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
         if (cancelled) return
         setReceipt(next)
         // Paid but not yet settled: keep checking until the signature arrives.
-        if (next.status === 'paid' && next.signature === null) {
+        if (next.invoiceStatus === 'paid' && next.signature === null) {
           timer = window.setTimeout(poll, POLL_MS)
         }
       } catch {
@@ -68,22 +68,22 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
     )
   }
 
-  const paid = receipt.status === 'paid'
+  const paid = receipt.invoiceStatus === 'paid'
   const settled = paid && receipt.signature !== null
 
   return (
     <PublicShell>
       <p className="eyebrow">Receipt · invoice {invoiceId.slice(0, 8)}</p>
-      <h1>{paid ? 'Payment received' : `Invoice ${receipt.status}`}</h1>
+      <h1>{paid ? 'Payment received' : `Invoice ${receipt.invoiceStatus}`}</h1>
 
       <div className="card card-tint pay-card">
         <div className="pay-card-head">
           <p className="card-label">{paid ? 'Paid' : 'Amount'}</p>
           <span
             className="status"
-            data-tone={settled ? 'ok' : receipt.status === 'open' || paid ? 'pending' : 'bad'}
+            data-tone={settled ? 'ok' : receipt.invoiceStatus === 'open' || paid ? 'pending' : 'bad'}
           >
-            {settled ? 'Settled' : paid ? 'Settling…' : receipt.status}
+            {settled ? 'Settled' : paid ? 'Settling…' : receipt.invoiceStatus}
           </span>
         </div>
         <p className="amount amount-xl">
@@ -93,7 +93,7 @@ export function Receipt({ invoiceId, ownerHref }: ReceiptProps) {
 
       {paid &&
         (receipt.signature !== null ? (
-          <Signature value={receipt.signature} simulated={receipt.simulated} />
+          <Signature value={receipt.signature} simulated={publicApi.simulated} />
         ) : (
           <Loading label="Waiting for the payment to settle…" />
         ))}

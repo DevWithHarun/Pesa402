@@ -1,5 +1,5 @@
 import { ApiRequestError } from '../lib/api.ts'
-import type { InvoiceResponse, ReceiptResponse } from '../lib/contract.ts'
+import type { InvoiceResponse } from '../lib/contract.ts'
 import { maskPhone } from '../lib/format.ts'
 import { isPositive } from '../lib/money.ts'
 import { BPS_TOTAL, MAX_SHARES, splitAmount, totalBps } from '../lib/split.ts'
@@ -9,6 +9,7 @@ import type {
   Destination,
   InvoiceStatus,
   NamedShare,
+  OwnerReceipt,
   PayoutStatus,
   RecipientApi,
   Session,
@@ -176,9 +177,15 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
     async createDestination(request) {
       await wait(300)
       sync()
-      requireSession()
-      if (request.kind === 'mobile_money' && !request.payoutMsisdn) {
-        throw fail(400, 'MSISDN_REQUIRED', 'Mobile money destinations need a phone number')
+      const session = requireSession()
+      // Same rules as POST /destinations: mobile money needs a phone number and settles to the
+      // recipient's own wallet; savings and shared destinations need their own wallet address.
+      if (request.kind === 'mobile_money') {
+        if (!request.payoutMsisdn) {
+          throw fail(400, 'MSISDN_REQUIRED', 'Mobile money destinations need a phone number')
+        }
+      } else if (!request.walletAddress) {
+        throw fail(400, 'WALLET_REQUIRED', 'Savings and shared destinations need a wallet address')
       }
       if (state.destinations.length >= 10) {
         throw fail(400, 'TOO_MANY_DESTINATIONS', 'Limit is 10 destinations')
@@ -187,7 +194,8 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
         id: crypto.randomUUID(),
         kind: request.kind,
         label: request.label,
-        tokenAccount: request.tokenAccount,
+        walletAddress: request.walletAddress ?? session.recipient.wallet,
+        tokenAccount: fakeBase58(), // the backend derives the USDC token account (ATA)
         verified: false,
         // Only the masked hint is kept, mirroring the API which never returns the number.
         ...(request.payoutMsisdn ? { payoutHint: maskPhone(request.payoutMsisdn) } : {}),
@@ -230,7 +238,17 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       const version = (state.rule?.version ?? 0) + 1
       state.pendingRule = { version, shares: named }
       commit()
-      return { ruleVersion: version, unsignedTx: btoa(`demo-unsigned-rule-v${version}`) }
+      const unsignedTx = btoa(`demo-unsigned-rule-v${version}`)
+      // Demo shape of the PER prepare response: no private-rule transaction, no salt.
+      return {
+        ruleVersion: version,
+        unsignedTx,
+        baseUnsignedTx: unsignedTx,
+        perUnsignedTx: null,
+        teeValidator: null,
+        saltHex: null,
+        commitmentHex: '0'.repeat(64),
+      }
     },
 
     async confirmRule({ ruleVersion }) {
@@ -262,6 +280,7 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
         id,
         link: `${window.location.origin}/pay/@${handle}/${id}`,
         status: 'open',
+        onchainStatus: 'lazy',
         amountBase: request.amountBase,
         mint: fakeBase58(),
         onchainPda: fakeBase58(),
@@ -304,7 +323,7 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       // Only the owner may see allocations and payouts.
       if (stored.recipientId !== session.recipient.id) throw fail(404, 'NOT_FOUND', 'Invoice not found')
 
-      const receipt: ReceiptResponse = {
+      const receipt: OwnerReceipt = {
         invoiceId,
         invoiceStatus: statusOf(stored),
         amountBase: stored.invoice.amountBase,
@@ -354,7 +373,7 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
         invoiceId: stored.invoice.id,
         handle: stored.handle,
         amountBase: stored.invoice.amountBase,
-        status: statusOf(stored),
+        invoiceStatus: statusOf(stored),
       }
       return checkout
     },
@@ -379,10 +398,9 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       const settled = stored.paidAt !== null && Date.now() - stored.paidAt >= SPLIT_AT
       const receipt: PublicReceipt = {
         invoiceId: stored.invoice.id,
+        invoiceStatus: statusOf(stored),
         amountBase: stored.invoice.amountBase,
-        status: statusOf(stored),
         signature: settled ? stored.signature : null,
-        simulated: true,
       }
       return receipt
     },

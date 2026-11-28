@@ -7,6 +7,8 @@ export type {
   InvoiceResponse,
   PrepareRuleRequest,
   PrepareRuleResponse,
+  PrivateReceiptResponse,
+  PublicReceiptResponse,
   ReceiptResponse,
   VerifyResponse,
 } from '../../../api/src/contract.ts'

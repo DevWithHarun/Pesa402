@@ -81,7 +81,7 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      {view.status === 'open' && (
+      {view.invoiceStatus === 'open' && (
         <>
           <button type="button" className="btn btn-primary" onClick={pay} disabled={busy}>
             {busy ? 'Paying…' : `Pay ${amountText} USDC (demo)`}
@@ -92,7 +92,7 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
           </p>
         </>
       )}
-      {view.status === 'paid' && (
+      {view.invoiceStatus === 'paid' && (
         <>
           <Notice tone="info">This invoice has already been paid.</Notice>
           <Link href={receiptPath(view.invoiceId)} className="btn btn-primary">
@@ -100,9 +100,9 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
           </Link>
         </>
       )}
-      {(view.status === 'expired' || view.status === 'cancelled') && (
+      {(view.invoiceStatus === 'expired' || view.invoiceStatus === 'cancelled') && (
         <Notice tone="error">
-          This invoice is {view.status}. Ask @{view.handle} for a new link.
+          This invoice is {view.invoiceStatus}. Ask @{view.handle} for a new link.
         </Notice>
       )}
 
