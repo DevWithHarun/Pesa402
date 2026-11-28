@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from '../components/Link.tsx'
+import { ProviderCards } from '../components/ProviderCards.tsx'
 import { Loading, Notice } from '../components/Shell.tsx'
 import { api } from '../data/index.ts'
 import { fakeBase58 } from '../data/mockApi.ts'
+import type { MobileMoneyProvider } from '../data/mobileMoney.ts'
 import type { Destination, DestinationKind } from '../data/types.ts'
 import { KIND_LABEL, errorMessage, shortAddress } from '../lib/format.ts'
 
@@ -39,6 +41,7 @@ export function Destinations() {
   const [kind, setKind] = useState<DestinationKind>('mobile_money')
   const [label, setLabel] = useState('')
   const [phone, setPhone] = useState('')
+  const [provider, setProvider] = useState<MobileMoneyProvider | null>(null)
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -68,6 +71,12 @@ export function Destinations() {
   const targetOk = isMobile ? PHONE_PATTERN.test(cleanPhone) : ADDRESS_PATTERN.test(address.trim())
   const canAdd = labelOk && targetOk && !busy
 
+  // Prefill the name from the chosen network, but never overwrite a name the user typed.
+  const chooseProvider = (next: MobileMoneyProvider) => {
+    if (label.trim() === '' || label === provider?.defaultLabel) setLabel(next.defaultLabel)
+    setProvider(next)
+  }
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!canAdd) return
@@ -85,6 +94,7 @@ export function Destinations() {
       setLabel('')
       setPhone('')
       setAddress('')
+      setProvider(null)
       setFormOpen(false)
     } catch (err) {
       setError(errorMessage(err))
@@ -128,6 +138,8 @@ export function Destinations() {
             ))}
           </div>
           <p className="hint">{KINDS.find((option) => option.kind === kind)?.blurb}</p>
+
+          {isMobile && <ProviderCards value={provider?.id ?? null} onChange={chooseProvider} />}
 
           <label className="field">
             <span className="field-label">Name</span>
