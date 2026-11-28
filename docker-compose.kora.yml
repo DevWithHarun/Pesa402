@@ -1,0 +1,24 @@
+services:
+  kora:
+    image: ghcr.io/solana-foundation/kora:latest
+    ports:
+      - "8080:8080"
+    environment:
+      RPC_URL: ${SOLANA_RPC_URL:-https://rpc.magicblock.app/devnet}
+      KORA_API_KEY: ${KORA_API_KEY:-dev_kora_api_key}
+      KORA_PRIVATE_KEY: ${KORA_PRIVATE_KEY}
+      RUST_LOG: info
+    volumes:
+      - ./infra/kora:/etc/kora:ro
+    command:
+      - --config
+      - /etc/kora/kora.toml
+      - --rpc-url
+      - ${SOLANA_RPC_URL:-https://rpc.magicblock.app/devnet}
+      - rpc
+      - start
+      - --signers-config
+      - /etc/kora/signers.toml
+      - --port
+      - "8080"
+    restart: unless-stopped
