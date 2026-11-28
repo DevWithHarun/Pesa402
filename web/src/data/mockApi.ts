@@ -1,5 +1,5 @@
 import { ApiRequestError } from '../lib/api.ts'
-import type { InvoiceResponse, ReceiptResponse } from '../lib/contract.ts'
+import type { InvoiceResponse, PrivateReceiptResponse } from '../lib/contract.ts'
 import { maskPhone } from '../lib/format.ts'
 import { isPositive } from '../lib/money.ts'
 import { BPS_TOTAL, MAX_SHARES, splitAmount, totalBps } from '../lib/split.ts'
@@ -183,11 +183,13 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       if (state.destinations.length >= 10) {
         throw fail(400, 'TOO_MANY_DESTINATIONS', 'Limit is 10 destinations')
       }
+      const walletAddress = request.kind === 'mobile_money' ? null : (request.walletAddress ?? fakeBase58())
       const destination: Destination = {
         id: crypto.randomUUID(),
         kind: request.kind,
         label: request.label,
-        tokenAccount: request.tokenAccount,
+        walletAddress,
+        tokenAccount: walletAddress ?? fakeBase58(),
         verified: false,
         // Only the masked hint is kept, mirroring the API which never returns the number.
         ...(request.payoutMsisdn ? { payoutHint: maskPhone(request.payoutMsisdn) } : {}),
@@ -230,7 +232,8 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       const version = (state.rule?.version ?? 0) + 1
       state.pendingRule = { version, shares: named }
       commit()
-      return { ruleVersion: version, unsignedTx: btoa(`demo-unsigned-rule-v${version}`) }
+      const unsigned = btoa(`demo-unsigned-rule-v${version}`)
+      return { ruleVersion: version, unsignedTx: unsigned, baseUnsignedTx: unsigned, perUnsignedTx: null, teeValidator: null, saltHex: null, commitmentHex: '0'.repeat(64) }
     },
 
     async confirmRule({ ruleVersion }) {
@@ -262,6 +265,7 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
         id,
         link: `${window.location.origin}/pay/@${handle}/${id}`,
         status: 'open',
+        onchainStatus: 'created',
         amountBase: request.amountBase,
         mint: fakeBase58(),
         onchainPda: fakeBase58(),
@@ -304,9 +308,10 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
       // Only the owner may see allocations and payouts.
       if (stored.recipientId !== session.recipient.id) throw fail(404, 'NOT_FOUND', 'Invoice not found')
 
-      const receipt: ReceiptResponse = {
+      const receipt: PrivateReceiptResponse = {
         invoiceId,
         invoiceStatus: statusOf(stored),
+        onchainStatus: stored.paidAt ? 'completed' : 'created',
         amountBase: stored.invoice.amountBase,
         distribution: null,
         payouts: [],
@@ -324,11 +329,15 @@ export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi }
           payoutStatus === 'awaiting_distribution'
             ? null
             : `SIM-${share.destinationId.slice(0, 8).toUpperCase()}`,
+        onchainSettledSig: null,
+        onchainRefundSig: null,
       }))
       if (elapsed >= SPLIT_AT) {
         const amounts = splitAmount(stored.invoice.amountBase, stored.shares)
         receipt.distribution = {
           signature: stored.signature,
+          perSignature: null,
+          shieldedStatus: 'completed',
           amounts: stored.shares.map((share, i) => ({
             destinationId: share.destinationId,
             label: share.label,

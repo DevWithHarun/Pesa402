@@ -5,6 +5,7 @@ import type {
   InvoiceResponse,
   PrepareRuleRequest,
   PrepareRuleResponse,
+  PrivateReceiptResponse,
   ReceiptResponse,
   VerifyResponse,
 } from '../lib/contract.ts'
@@ -68,5 +69,5 @@ export interface RecipientApi {
   createInvoice(request: CreateInvoiceRequest): Promise<InvoiceResponse> // POST /invoices
   listInvoices(): Promise<InvoiceListItem[]> // GET /invoices
   /** Full breakdown (allocations and payouts) of one of the recipient's own invoices. */
-  getInvoiceReceipt(invoiceId: string): Promise<ReceiptResponse>
+  getInvoiceReceipt(invoiceId: string): Promise<PrivateReceiptResponse>
 }

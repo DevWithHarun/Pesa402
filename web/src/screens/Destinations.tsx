@@ -77,8 +77,7 @@ export function Destinations() {
       const created = await api.createDestination({
         kind,
         label: label.trim(),
-        // Mobile money settles to the payout partner's USDC account. In the demo it is made up.
-        tokenAccount: isMobile ? fakeBase58() : address.trim(),
+        ...(isMobile ? {} : { walletAddress: address.trim() }),
         ...(isMobile ? { payoutMsisdn: cleanPhone } : {}),
       })
       setDestinations([...destinations, created])
