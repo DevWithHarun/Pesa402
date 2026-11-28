@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import { ZodError } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { config } from './config.js';
@@ -10,10 +12,18 @@ import { rulesRouter } from './routes/rules.js';
 import { payRouter } from './routes/pay.js';
 import { invoicesRouter, receiptRouter } from './routes/invoices.js';
 import { requireAuth } from './middleware/requireAuth.js';
+import { startWorker } from './workerLoop.js';
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.set('trust proxy', 1);
+app.use(helmet());
+app.use(cors({
+  origin: config.CORS_ORIGINS === '*' ? true : config.CORS_ORIGINS.split(',').map(s => s.trim()),
+  exposedHeaders: ['X-PAYMENT-RESPONSE'],
+}));
+app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+app.use('/auth', rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+app.use(express.json({ limit: '100kb' }));
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'pesa402-api', provider: config.PAYOUT_PROVIDER });
@@ -21,7 +31,7 @@ app.get('/health', (_req, res) => {
 
 app.get('/health/db', async (_req, res) => {
   const { error } = await db.from('recipients').select('id').limit(1);
-  if (error) return res.status(500).json({ ok: false, error: error.message });
+  if (error) return res.status(500).json({ ok: false });
   res.json({ ok: true });
 });
 
@@ -54,8 +64,9 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong' } });
 });
 
-app.listen(config.PORT, () => console.log('API running on http://localhost:' + config.PORT));
+const server = app.listen(config.PORT, () => console.log('API running on port ' + config.PORT));
+const stopWorker = config.RUN_WORKER === 'true' ? startWorker() : null;
 
-
-
-
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => { stopWorker?.(); server.close(() => process.exit(0)); });
+}

@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 const schema = z.object({
   PORT: z.coerce.number().default(3001),
+  CORS_ORIGINS: z.string().default('*'),
+  RUN_WORKER: z.enum(['true','false']).default('false'),
   PUBLIC_URL: z.string().url().default('http://localhost:3001'),
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_KEY: z.string().min(20),
@@ -18,5 +20,6 @@ if (!parsed.success) {
   process.exit(1);
 }
 export const config = parsed.data;
+
 
 
