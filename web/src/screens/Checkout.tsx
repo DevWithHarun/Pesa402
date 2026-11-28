@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from '../components/Link.tsx'
 import { Loading, Notice, PublicShell } from '../components/Shell.tsx'
-import { api } from '../data/index.ts'
-import type { CheckoutView } from '../data/types.ts'
-import { KIND_LABEL, errorMessage } from '../lib/format.ts'
+import { publicApi } from '../data/public.ts'
+import type { PublicCheckout } from '../data/publicTypes.ts'
+import { errorMessage } from '../lib/format.ts'
 import { formatUsdc } from '../lib/money.ts'
-import { formatBps, splitAmount } from '../lib/split.ts'
 import { navigate, receiptPath } from '../router.ts'
 
+// PUBLIC SCREEN. Shows the recipient and the invoice amount, plus the payment action.
+// It only ever sees PublicCheckout: no split, no destinations, no memo.
 export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: string }) {
-  const [view, setView] = useState<CheckoutView | null>(null)
+  const [view, setView] = useState<PublicCheckout | null>(null)
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    api
+    publicApi
       .getCheckout(handle, invoiceId)
       .then((result) => {
         if (!cancelled) setView(result)
@@ -33,7 +34,7 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
     setBusy(true)
     setError(null)
     try {
-      await api.payDemo(handle, invoiceId)
+      await publicApi.payDemo(handle, invoiceId)
       navigate(receiptPath(invoiceId))
     } catch (err) {
       setError(errorMessage(err))
@@ -43,7 +44,7 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
 
   if (missing) {
     return (
-      <PublicShell demo={api.simulated}>
+      <PublicShell>
         <h1>Invoice not found</h1>
         <p className="lede">
           This link doesn't match an invoice. Demo invoices only exist in the browser that created
@@ -58,17 +59,16 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
 
   if (!view) {
     return (
-      <PublicShell demo={api.simulated}>
+      <PublicShell>
         <Loading label="Loading invoice…" />
       </PublicShell>
     )
   }
 
-  const amounts = splitAmount(view.amountBase, view.shares)
   const amountText = formatUsdc(view.amountBase)
 
   return (
-    <PublicShell demo={api.simulated}>
+    <PublicShell>
       <p className="eyebrow">Payment request</p>
       <h1>Pay @{view.handle}</h1>
 
@@ -77,29 +77,7 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
         <p className="amount amount-xl">
           {amountText} <span>USDC</span>
         </p>
-        {view.memo && <p className="pay-memo">“{view.memo}”</p>}
       </div>
-
-      <section className="section">
-        <div className="section-head">
-          <h2>Where it goes</h2>
-          <span className="chip chip-locked">Set by @{view.handle}</span>
-        </div>
-        <p className="hint">The recipient chose this split. You pay once and can't change it.</p>
-        <ul className="list list-readonly">
-          {view.shares.map((share, index) => (
-            <li key={`${share.label}-${index}`} className="list-row alloc-row">
-              <span>
-                <span className="dest-label">{share.label}</span>
-                <span className="dest-detail">
-                  {KIND_LABEL[share.kind]} · {formatBps(share.bps)}%
-                </span>
-              </span>
-              <span className="alloc-amount">{formatUsdc(amounts[index])} USDC</span>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -127,6 +105,10 @@ export function Checkout({ handle, invoiceId }: { handle: string; invoiceId: str
           This invoice is {view.status}. Ask @{view.handle} for a new link.
         </Notice>
       )}
+
+      <p className="privacy-note">
+        You pay @{view.handle} once. What they do with the money stays private to them.
+      </p>
     </PublicShell>
   )
 }

@@ -7,7 +7,7 @@ import type { InvoiceListItem, Session } from '../data/types.ts'
 import type { InvoiceResponse } from '../lib/contract.ts'
 import { copyText, errorMessage } from '../lib/format.ts'
 import { formatUsdc, isPositive, parseUsdc } from '../lib/money.ts'
-import { checkoutPath, receiptPath } from '../router.ts'
+import { checkoutPath, invoiceDetailPath } from '../router.ts'
 
 /** In-app path of an invoice's checkout link (the link itself is absolute). */
 function pathOf(link: string): string {
@@ -171,7 +171,7 @@ export function Invoice({ session }: { session: Session }) {
               <li key={item.id} className="list-row">
                 <Link
                   className="invoice-row"
-                  href={item.status === 'paid' ? receiptPath(item.id) : checkoutPath(handle, item.id)}
+                  href={item.status === 'paid' ? invoiceDetailPath(item.id) : checkoutPath(handle, item.id)}
                 >
                   <span>
                     <span className="dest-label">{formatUsdc(item.amountBase)} USDC</span>

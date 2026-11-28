@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { publicApi } from '../data/public.ts'
 import { Link } from './Link.tsx'
 import { Logo } from './Logo.tsx'
 
@@ -30,15 +31,17 @@ interface RecipientShellProps {
   allowedIndex: number
   handle: string | null
   demo: boolean
+  /** Use the wider desktop column (split editor, invoice breakdown). */
+  wide?: boolean
   onReset: () => void
   children: ReactNode
 }
 
-/** Frame for the recipient's four setup screens: brand, progress, content. */
+/** Frame for the signed-in recipient screens: brand, progress, content. */
 export function RecipientShell(props: RecipientShellProps) {
-  const { steps, currentIndex, allowedIndex, handle, demo, onReset, children } = props
+  const { steps, currentIndex, allowedIndex, handle, demo, wide, onReset, children } = props
   return (
-    <div className="page">
+    <div className={wide ? 'page page-wide' : 'page'}>
       <header className="topbar">
         <Brand />
         <div className="topbar-meta">
@@ -86,15 +89,17 @@ export function RecipientShell(props: RecipientShellProps) {
   )
 }
 
-/** Frame for the public payer screens (checkout and receipt). */
-export function PublicShell({ demo, children }: { demo: boolean; children: ReactNode }) {
+/** Focused frame for the public payer screens (checkout and receipt): one card, one action. */
+export function PublicShell({ children }: { children: ReactNode }) {
   return (
-    <div className="page">
-      <header className="topbar">
-        <Brand />
-        <div className="topbar-meta">{demo && <DemoChip />}</div>
-      </header>
-      <main className="content">{children}</main>
+    <div className="page page-focus">
+      <main className="content focus-card">
+        <header className="topbar topbar-card">
+          <Brand />
+          <div className="topbar-meta">{publicApi.simulated && <DemoChip />}</div>
+        </header>
+        {children}
+      </main>
     </div>
   )
 }

@@ -115,16 +115,16 @@ export function Destinations() {
 
           <div className="segmented" role="radiogroup" aria-label="Destination type">
             {KINDS.map((option) => (
-              <button
-                key={option.kind}
-                type="button"
-                role="radio"
-                aria-checked={kind === option.kind}
-                className="segment"
-                onClick={() => setKind(option.kind)}
-              >
-                {KIND_LABEL[option.kind]}
-              </button>
+              <label key={option.kind} className="segment">
+                <input
+                  type="radio"
+                  name="destination-kind"
+                  value={option.kind}
+                  checked={kind === option.kind}
+                  onChange={() => setKind(option.kind)}
+                />
+                <span>{KIND_LABEL[option.kind]}</span>
+              </label>
             ))}
           </div>
           <p className="hint">{KINDS.find((option) => option.kind === kind)?.blurb}</p>

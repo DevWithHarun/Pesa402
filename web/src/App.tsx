@@ -4,10 +4,12 @@ import { Loading, RecipientShell } from './components/Shell.tsx'
 import type { Step } from './components/Shell.tsx'
 import { api } from './data/index.ts'
 import type { Session } from './data/types.ts'
-import { matchRoute, navigate, usePath } from './router.ts'
+import { invoiceDetailPath, matchRoute, navigate, usePath } from './router.ts'
+import type { Route } from './router.ts'
 import { Checkout } from './screens/Checkout.tsx'
 import { Destinations } from './screens/Destinations.tsx'
 import { Invoice } from './screens/Invoice.tsx'
+import { InvoiceDetail } from './screens/InvoiceDetail.tsx'
 import { Receipt } from './screens/Receipt.tsx'
 import { RuleEditor } from './screens/RuleEditor.tsx'
 import { SetHandle } from './screens/SetHandle.tsx'
@@ -19,6 +21,7 @@ const STEPS: readonly Step[] = [
   { path: '/rule', label: 'Split' },
   { path: '/invoice', label: 'Invoice' },
 ]
+const LAST_STEP = STEPS.length - 1
 
 interface Progress {
   path: string
@@ -31,7 +34,7 @@ async function loadProgress(path: string): Promise<Progress> {
   const session = await api.getSession()
   if (!session) return { path, session, allowedIndex: -1 }
   const [destinations, rule] = await Promise.all([api.listDestinations(), api.getCurrentRule()])
-  let allowedIndex = 3
+  let allowedIndex = LAST_STEP
   if (!session.recipient.handle) allowedIndex = 0
   else if (destinations.length === 0) allowedIndex = 1
   else if (!rule) allowedIndex = 2
@@ -39,14 +42,17 @@ async function loadProgress(path: string): Promise<Progress> {
 }
 
 /** Where this path should actually land given how far setup has got. */
-function resolvePath(path: string, progress: Progress): string {
+function resolvePath(path: string, route: Route, progress: Progress): string {
   if (!progress.session) return '/'
+  const furthest = STEPS[progress.allowedIndex].path
+  if (route.name === 'invoiceDetail') return progress.allowedIndex === LAST_STEP ? path : furthest
   const requested = STEPS.findIndex((step) => step.path === path)
-  if (requested < 0 || requested > progress.allowedIndex) return STEPS[progress.allowedIndex].path
+  if (requested < 0 || requested > progress.allowedIndex) return furthest
   return path
 }
 
-function RecipientApp({ path }: { path: string }) {
+/** Everything behind sign-in. Recipient data is only ever loaded from here down. */
+function RecipientApp({ path, route }: { path: string; route: Route }) {
   const [progress, setProgress] = useState<Progress | null>(null)
 
   useEffect(() => {
@@ -60,7 +66,7 @@ function RecipientApp({ path }: { path: string }) {
   }, [path])
 
   const ready = progress !== null && progress.path === path
-  const target = ready ? resolvePath(path, progress) : null
+  const target = ready ? resolvePath(path, route, progress) : null
 
   useEffect(() => {
     if (target !== null && target !== path) navigate(target, { replace: true })
@@ -77,21 +83,49 @@ function RecipientApp({ path }: { path: string }) {
     navigate('/', { replace: true })
   }
 
+  const isDetail = route.name === 'invoiceDetail'
   return (
     <RecipientShell
       steps={STEPS}
-      currentIndex={STEPS.findIndex((step) => step.path === path)}
+      currentIndex={isDetail ? LAST_STEP : STEPS.findIndex((step) => step.path === path)}
       allowedIndex={allowedIndex}
       handle={session.recipient.handle}
       demo={session.mode === 'demo'}
+      wide={path === '/rule' || isDetail}
       onReset={reset}
     >
       {path === '/handle' && <SetHandle session={session} />}
       {path === '/destinations' && <Destinations />}
       {path === '/rule' && <RuleEditor />}
       {path === '/invoice' && <Invoice session={session} />}
+      {isDetail && <InvoiceDetail key={route.invoiceId} invoiceId={route.invoiceId} />}
     </RecipientShell>
   )
+}
+
+/**
+ * Public receipt route. The public screen gets no recipient data; if the viewer happens to be
+ * the signed-in owner, it only receives a link to the authenticated breakdown.
+ */
+function ReceiptRoute({ invoiceId }: { invoiceId: string }) {
+  const [ownerHref, setOwnerHref] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const session = await api.getSession()
+      if (!session) return
+      const mine = (await api.listInvoices()).some((invoice) => invoice.id === invoiceId)
+      if (!cancelled && mine) setOwnerHref(invoiceDetailPath(invoiceId))
+    })().catch(() => {
+      // Not signed in or not the owner: the public receipt stands on its own.
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [invoiceId])
+
+  return <Receipt invoiceId={invoiceId} ownerHref={ownerHref} />
 }
 
 function App() {
@@ -100,8 +134,8 @@ function App() {
   if (route.name === 'checkout') {
     return <Checkout key={path} handle={route.handle} invoiceId={route.invoiceId} />
   }
-  if (route.name === 'receipt') return <Receipt key={path} invoiceId={route.invoiceId} />
-  return <RecipientApp path={path} />
+  if (route.name === 'receipt') return <ReceiptRoute key={path} invoiceId={route.invoiceId} />
+  return <RecipientApp path={path} route={route} />
 }
 
 export default App

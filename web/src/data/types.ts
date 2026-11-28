@@ -38,29 +38,16 @@ export interface CurrentRule {
   shares: NamedShare[]
 }
 
-/**
- * What the payer sees. The API's 402 response carries the amount and description;
- * the split shown here needs a public route before this can go live.
- */
-export interface CheckoutView {
-  invoiceId: string
-  handle: string
-  amountBase: string
-  memo: string | null
-  status: InvoiceStatus
-  expiresAt: string | null
-  shares: Omit<NamedShare, 'destinationId'>[]
-}
-
 export interface InvoiceListItem extends InvoiceResponse {
   memo: string | null
 }
 
 /**
- * Everything the screens need from the backend. Phase 2 uses the mock in mockApi.ts;
- * a live implementation calls apiFetch() against the routes in api/API.md.
+ * Authenticated recipient calls. Phase 2 uses the mock in mockApi.ts; a live implementation
+ * calls apiFetch() against the routes in api/API.md. Payer-facing screens must not use this:
+ * they get PublicApi from ./public.ts.
  */
-export interface PesaApi {
+export interface RecipientApi {
   /** True when settlement and payouts are simulated, so screens can label results. */
   readonly simulated: boolean
 
@@ -80,8 +67,6 @@ export interface PesaApi {
 
   createInvoice(request: CreateInvoiceRequest): Promise<InvoiceResponse> // POST /invoices
   listInvoices(): Promise<InvoiceListItem[]> // GET /invoices
-
-  getCheckout(handle: string, invoiceId: string): Promise<CheckoutView> // GET /pay/@handle/:id
-  payDemo(handle: string, invoiceId: string): Promise<{ invoiceId: string }> // GET /pay/... with X-PAYMENT
-  getReceipt(invoiceId: string): Promise<ReceiptResponse> // GET /invoices/:id/receipt
+  /** Full breakdown (allocations and payouts) of one of the recipient's own invoices. */
+  getInvoiceReceipt(invoiceId: string): Promise<ReceiptResponse>
 }

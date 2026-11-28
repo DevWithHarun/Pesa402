@@ -2,17 +2,13 @@ import { useState } from 'react'
 import { LOGIN_METHOD_LABEL, LoginNotConnectedError } from '../auth/login.ts'
 import type { LoginHandler, LoginMethod } from '../auth/login.ts'
 import { Logo } from '../components/Logo.tsx'
+import { ProviderIcon } from '../components/ProviderIcon.tsx'
 import { Notice } from '../components/Shell.tsx'
 import { api } from '../data/index.ts'
 import { errorMessage } from '../lib/format.ts'
 import { navigate } from '../router.ts'
 
-const METHODS: { method: LoginMethod; mark: string }[] = [
-  { method: 'email', mark: '@' },
-  { method: 'google', mark: 'G' },
-  { method: 'twitter', mark: 'X' },
-  { method: 'discord', mark: 'D' },
-]
+const METHODS: LoginMethod[] = ['email', 'google', 'twitter', 'discord']
 
 export function SignIn({ login }: { login: LoginHandler }) {
   const [busy, setBusy] = useState<LoginMethod | 'demo' | null>(null)
@@ -52,8 +48,8 @@ export function SignIn({ login }: { login: LoginHandler }) {
   }
 
   return (
-    <div className="page page-signin">
-      <main className="content">
+    <div className="page page-focus">
+      <main className="content focus-card">
         <div className="signin-brand">
           <Logo size={40} />
           <span>Pesa402</span>
@@ -99,7 +95,7 @@ export function SignIn({ login }: { login: LoginHandler }) {
         </div>
 
         <div className="provider-grid">
-          {METHODS.map(({ method, mark }) => (
+          {METHODS.map((method) => (
             <button
               key={method}
               type="button"
@@ -107,9 +103,7 @@ export function SignIn({ login }: { login: LoginHandler }) {
               onClick={() => signInWith(method)}
               disabled={busy !== null}
             >
-              <span className="provider-mark" aria-hidden="true">
-                {mark}
-              </span>
+              <ProviderIcon method={method} />
               {busy === method ? 'Connecting…' : LOGIN_METHOD_LABEL[method]}
             </button>
           ))}

@@ -1,6 +1,6 @@
-import { createMockApi } from './mockApi.ts'
-import type { PesaApi } from './types.ts'
+import { mockBackend } from './mockApi.ts'
+import type { RecipientApi } from './types.ts'
 
-// The single place screens get their data from.
-// To go live, implement PesaApi with apiFetch() (see ../lib/api.ts) and swap it in here.
-export const api: PesaApi = createMockApi()
+// The single place recipient screens get their data from.
+// To go live, implement RecipientApi with apiFetch() (see ../lib/api.ts) and swap it in here.
+export const api: RecipientApi = mockBackend.api

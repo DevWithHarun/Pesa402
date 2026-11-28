@@ -3,23 +3,25 @@ import type { InvoiceResponse, ReceiptResponse } from '../lib/contract.ts'
 import { maskPhone } from '../lib/format.ts'
 import { isPositive } from '../lib/money.ts'
 import { BPS_TOTAL, MAX_SHARES, splitAmount, totalBps } from '../lib/split.ts'
+import type { PublicApi, PublicCheckout, PublicReceipt } from './publicTypes.ts'
 import type {
   CurrentRule,
   Destination,
   InvoiceStatus,
   NamedShare,
   PayoutStatus,
-  PesaApi,
+  RecipientApi,
   Session,
 } from './types.ts'
 
 // Demo backend. Everything is fictional and lives in this browser's localStorage,
 // so a checkout link opened in another tab of the same browser still resolves.
-const STORAGE_KEY = 'pesa402.demo.v1'
+const STORAGE_KEY = 'pesa402.demo.v2'
 const TAKEN_HANDLES = new Set(['admin', 'pesa402', 'support'])
 
 interface StoredInvoice {
   invoice: InvoiceResponse
+  recipientId: string
   handle: string
   memo: string | null
   shares: NamedShare[]
@@ -92,7 +94,7 @@ function payoutStatusAt(elapsed: number): PayoutStatus {
   return 'delivered'
 }
 
-export function createMockApi(): PesaApi {
+export function createMockBackend(): { api: RecipientApi; publicApi: PublicApi } {
   let state = load()
   const commit = () => save(state)
   // Re-read before every call so tabs in the same browser stay in sync.
@@ -113,7 +115,7 @@ export function createMockApi(): PesaApi {
     return stored
   }
 
-  return {
+  const api: RecipientApi = {
     simulated: true,
 
     async getSession() {
@@ -270,6 +272,7 @@ export function createMockApi(): PesaApi {
       state.invoices = [
         {
           invoice,
+          recipientId: session.recipient.id,
           handle,
           memo: request.memo ?? null,
           shares: state.rule.shares, // snapshot: later rule changes do not touch this invoice
@@ -293,43 +296,14 @@ export function createMockApi(): PesaApi {
       }))
     },
 
-    async getCheckout(handle, invoiceId) {
-      await wait(200)
-      sync()
-      const stored = findInvoice(invoiceId, handle.replace(/^@/, '').toLowerCase())
-      return {
-        invoiceId: stored.invoice.id,
-        handle: stored.handle,
-        amountBase: stored.invoice.amountBase,
-        memo: stored.memo,
-        status: statusOf(stored),
-        expiresAt: stored.invoice.expiresAt,
-        shares: stored.shares.map(({ label, kind, bps, isResidual }) => ({
-          label,
-          kind,
-          bps,
-          isResidual,
-        })),
-      }
-    },
-
-    async payDemo(handle, invoiceId) {
-      await wait(700)
-      sync()
-      const stored = findInvoice(invoiceId, handle.replace(/^@/, '').toLowerCase())
-      const status = statusOf(stored)
-      if (status === 'expired') throw fail(410, 'INVOICE_EXPIRED', 'Invoice has expired')
-      if (status !== 'open') throw fail(409, 'INVOICE_NOT_OPEN', `Invoice is ${status}`)
-      stored.paidAt = Date.now()
-      stored.signature = fakeBase58(88)
-      commit()
-      return { invoiceId }
-    },
-
-    async getReceipt(invoiceId) {
+    async getInvoiceReceipt(invoiceId) {
       await wait(120)
       sync()
+      const session = requireSession()
       const stored = findInvoice(invoiceId)
+      // Only the owner may see allocations and payouts.
+      if (stored.recipientId !== session.recipient.id) throw fail(404, 'NOT_FOUND', 'Invoice not found')
+
       const receipt: ReceiptResponse = {
         invoiceId,
         invoiceStatus: statusOf(stored),
@@ -366,4 +340,55 @@ export function createMockApi(): PesaApi {
       return receipt
     },
   }
+
+  // Public side. Each response is assembled field by field from the public shape,
+  // never by spreading a stored record, so private fields cannot leak.
+  const publicApi: PublicApi = {
+    simulated: true,
+
+    async getCheckout(handle, invoiceId) {
+      await wait(200)
+      sync()
+      const stored = findInvoice(invoiceId, handle.replace(/^@/, '').toLowerCase())
+      const checkout: PublicCheckout = {
+        invoiceId: stored.invoice.id,
+        handle: stored.handle,
+        amountBase: stored.invoice.amountBase,
+        status: statusOf(stored),
+      }
+      return checkout
+    },
+
+    async payDemo(handle, invoiceId) {
+      await wait(700)
+      sync()
+      const stored = findInvoice(invoiceId, handle.replace(/^@/, '').toLowerCase())
+      const status = statusOf(stored)
+      if (status === 'expired') throw fail(410, 'INVOICE_EXPIRED', 'Invoice has expired')
+      if (status !== 'open') throw fail(409, 'INVOICE_NOT_OPEN', `Invoice is ${status}`)
+      stored.paidAt = Date.now()
+      stored.signature = fakeBase58(88)
+      commit()
+      return { invoiceId }
+    },
+
+    async getReceipt(invoiceId) {
+      await wait(120)
+      sync()
+      const stored = findInvoice(invoiceId)
+      const settled = stored.paidAt !== null && Date.now() - stored.paidAt >= SPLIT_AT
+      const receipt: PublicReceipt = {
+        invoiceId: stored.invoice.id,
+        amountBase: stored.invoice.amountBase,
+        status: statusOf(stored),
+        signature: settled ? stored.signature : null,
+        simulated: true,
+      }
+      return receipt
+    },
+  }
+
+  return { api, publicApi }
 }
+
+export const mockBackend = createMockBackend()

@@ -131,81 +131,119 @@ export function RuleEditor() {
       <p className="eyebrow">Step 3 of 4</p>
       <h1>Set your split</h1>
       <p className="lede">
-        Every payment is divided this way before it reaches you. Payers can see it but can't change
-        it.
+        Every payment is divided this way before it reaches you. Only you see this split: payers
+        see your handle and the amount.
       </p>
 
-      <label className="field field-inline">
-        <span className="field-label">Preview with</span>
-        <span className="input-group input-group-small">
-          <input
-            className="input"
-            value={sample}
-            onChange={(event) => setSample(event.target.value)}
-            inputMode="decimal"
-            aria-label="Preview amount in USDC"
-          />
-          <span className="input-affix">USDC</span>
-        </span>
-      </label>
+      <div className="split-layout">
+        <section className="split-inputs-col" aria-label="Shares">
+          <label className="field field-inline">
+            <span className="field-label">Preview with</span>
+            <span className="input-group input-group-small">
+              <input
+                className="input"
+                value={sample}
+                onChange={(event) => setSample(event.target.value)}
+                inputMode="decimal"
+                aria-label="Preview amount in USDC"
+              />
+              <span className="input-affix">USDC</span>
+            </span>
+          </label>
 
-      <ul className="list">
-        {destinations.map((destination) => {
-          const row = rows[destination.id]
-          const index = included.indexOf(destination)
-          return (
-            <li key={destination.id} className="list-row split-row" data-off={!row.included}>
-              <label className="split-check">
-                <input
-                  type="checkbox"
-                  checked={row.included}
-                  onChange={(event) => update(destination.id, { included: event.target.checked })}
-                  aria-label={`Include ${destination.label}`}
-                />
-                <DestinationSummary destination={destination} />
-              </label>
-              {row.included && (
-                <div className="split-inputs">
-                  <span className="input-group input-group-small">
+          <ul className="list">
+            {destinations.map((destination) => {
+              const row = rows[destination.id]
+              return (
+                <li key={destination.id} className="list-row split-row" data-off={!row.included}>
+                  <label className="split-check">
                     <input
-                      className="input"
-                      value={row.percent}
-                      onChange={(event) => update(destination.id, { percent: event.target.value })}
-                      inputMode="decimal"
-                      placeholder="0"
-                      aria-label={`Percent for ${destination.label}`}
+                      type="checkbox"
+                      checked={row.included}
+                      onChange={(event) =>
+                        update(destination.id, { included: event.target.checked })
+                      }
+                      aria-label={`Include ${destination.label}`}
                     />
-                    <span className="input-affix">%</span>
-                  </span>
-                  <span className="split-amount">
-                    {previews && index >= 0 ? `${formatUsdc(previews[index])} USDC` : '—'}
-                  </span>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                    <DestinationSummary destination={destination} />
+                  </label>
+                  {row.included && (
+                    <span className="input-group input-group-small">
+                      <input
+                        className="input"
+                        value={row.percent}
+                        onChange={(event) => update(destination.id, { percent: event.target.value })}
+                        inputMode="decimal"
+                        placeholder="0"
+                        aria-label={`Percent for ${destination.label}`}
+                      />
+                      <span className="input-affix">%</span>
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
 
-      <div className="total" data-state={total === BPS_TOTAL ? 'ok' : total > BPS_TOTAL ? 'over' : 'under'}>
-        <div className="total-head">
-          <span>Total</span>
-          <strong>{formatBps(total)}%</strong>
-        </div>
-        <div className="total-track" aria-hidden="true">
-          <span style={{ width: `${Math.min(total / 100, 100)}%` }} />
-        </div>
-        <p className="total-status" role="status">
-          {status}
-        </p>
+        <aside
+          className="summary"
+          data-state={total === BPS_TOTAL ? 'ok' : total > BPS_TOTAL ? 'over' : 'under'}
+          aria-label="Live allocation"
+        >
+          <p className="card-label">
+            Live allocation{sampleBase ? ` of ${formatUsdc(sampleBase)} USDC` : ''}
+          </p>
+
+          <div className="alloc-bar" aria-hidden="true">
+            {shares.map((share, index) => (
+              <span
+                key={share.destinationId}
+                data-slot={index % 5}
+                style={{ flexGrow: Math.max(share.bps, 0) }}
+              />
+            ))}
+            {total < BPS_TOTAL && <span data-slot="empty" style={{ flexGrow: BPS_TOTAL - total }} />}
+          </div>
+
+          {included.length > 0 ? (
+            <ul className="summary-rows">
+              {included.map((destination, index) => (
+                <li key={destination.id}>
+                  <span className="summary-dot" data-slot={index % 5} />
+                  <span className="summary-name">{destination.label}</span>
+                  <span className="summary-pct">{formatBps(shares[index].bps)}%</span>
+                  <span className="summary-amount">
+                    {previews ? `${formatUsdc(previews[index])} USDC` : '—'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">Nothing selected yet.</p>
+          )}
+
+          <div className="total-head">
+            <span>Total</span>
+            <strong>{formatBps(total)}%</strong>
+          </div>
+          <p className="total-status" role="status">
+            {status}
+          </p>
+
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={approve}
+            disabled={!canApprove}
+          >
+            {busy ? 'Approving…' : 'Approve split'}
+          </button>
+          <p className="hint center">Demo approval. No wallet signature is requested.</p>
+        </aside>
       </div>
-
-      {error && <Notice tone="error">{error}</Notice>}
-
-      <button type="button" className="btn btn-primary" onClick={approve} disabled={!canApprove}>
-        {busy ? 'Approving…' : 'Approve split'}
-      </button>
-      <p className="hint center">Demo approval. No wallet signature is requested.</p>
     </>
   )
 }

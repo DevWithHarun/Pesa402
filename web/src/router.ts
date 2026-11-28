@@ -27,6 +27,7 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
 export type Route =
   | { name: 'checkout'; handle: string; invoiceId: string }
   | { name: 'receipt'; invoiceId: string }
+  | { name: 'invoiceDetail'; invoiceId: string }
   | { name: 'recipient' }
 
 export function matchRoute(path: string): Route {
@@ -36,8 +37,11 @@ export function matchRoute(path: string): Route {
   }
   const receipt = /^\/receipt\/([^/]+)\/?$/.exec(path)
   if (receipt) return { name: 'receipt', invoiceId: receipt[1] }
+  const detail = /^\/invoices\/([^/]+)\/?$/.exec(path)
+  if (detail) return { name: 'invoiceDetail', invoiceId: detail[1] }
   return { name: 'recipient' }
 }
 
 export const checkoutPath = (handle: string, invoiceId: string) => `/pay/@${handle}/${invoiceId}`
+export const invoiceDetailPath = (invoiceId: string) => `/invoices/${invoiceId}`
 export const receiptPath = (invoiceId: string) => `/receipt/${invoiceId}`
