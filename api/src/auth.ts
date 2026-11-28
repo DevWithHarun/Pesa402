@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import nacl from 'tweetnacl';
 import bs58 from 'bs58';
-import { SignJWT } from 'jose';
+import { SignJWT, createRemoteJWKSet } from 'jose';
+import { PrivyClient, verifyAccessToken } from '@privy-io/node';
 import { config } from './config.js';
 import { db } from './db.js';
 import { NonceRequest, VerifyRequest } from './contract.js';
@@ -15,6 +16,115 @@ function decode(value: string): Uint8Array | null {
   try { return bs58.decode(value); } catch { return null; }
 }
 
+export interface VerifiedPrivyIdentity {
+  privyDid: string;
+  walletPubkey: string;
+}
+
+export interface PrivyTokenVerifier {
+  verify(accessToken: string): Promise<VerifiedPrivyIdentity | null>;
+}
+
+let cachedVerifier: PrivyTokenVerifier | null | undefined;
+let overrideVerifier: PrivyTokenVerifier | null = null;
+
+export function setPrivyTokenVerifierForTests(verifier: PrivyTokenVerifier | null) {
+  overrideVerifier = verifier;
+}
+
+export function getPrivyTokenVerifier(): PrivyTokenVerifier | null {
+  if (overrideVerifier) return overrideVerifier;
+  if (cachedVerifier !== undefined) return cachedVerifier;
+  if (!config.PRIVY_APP_ID || !config.PRIVY_APP_SECRET) {
+    cachedVerifier = null;
+    return null;
+  }
+
+  const appId = config.PRIVY_APP_ID;
+  const appSecret = config.PRIVY_APP_SECRET;
+  const privy = new PrivyClient({ appId, appSecret });
+  const verificationKey = config.PRIVY_VERIFICATION_KEY
+    ? config.PRIVY_VERIFICATION_KEY
+    : createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${appId}/jwks.json`));
+
+  cachedVerifier = {
+    async verify(accessToken: string): Promise<VerifiedPrivyIdentity | null> {
+      const claims = await verifyAccessToken({
+        access_token: accessToken,
+        app_id: appId,
+        verification_key: verificationKey,
+      });
+      const user = await privy.users()._get(claims.user_id);
+      const solWallet = user.linked_accounts.find(
+        (acc: any) => acc.type === 'wallet' && acc.chain_type === 'solana' && typeof acc.address === 'string',
+      ) as { address?: string } | undefined;
+      if (!solWallet?.address) return null;
+      return { privyDid: claims.user_id, walletPubkey: solWallet.address };
+    },
+  };
+  return cachedVerifier;
+}
+
+/**
+ * Upserts a recipient by `privy_did` and pins `wallet_pubkey` on initial creation
+ * so linking additional wallets in Privy never silently shifts PDA rule authority.
+ */
+export async function resolveOrCreatePrivyRecipient(identity: VerifiedPrivyIdentity) {
+  const { data: byDid, error: e1 } = await db
+    .from('recipients')
+    .select('id, wallet_pubkey, handle, privy_did')
+    .eq('privy_did', identity.privyDid)
+    .maybeSingle();
+  if (e1) throw e1;
+  if (byDid) return byDid;
+
+  const { data: byWallet, error: e2 } = await db
+    .from('recipients')
+    .select('id, wallet_pubkey, handle, privy_did')
+    .eq('wallet_pubkey', identity.walletPubkey)
+    .maybeSingle();
+  if (e2) throw e2;
+  if (byWallet) {
+    if (!byWallet.privy_did) {
+      const { data: updated, error: e3 } = await db
+        .from('recipients')
+        .update({ privy_did: identity.privyDid })
+        .eq('id', byWallet.id)
+        .select('id, wallet_pubkey, handle, privy_did')
+        .single();
+      if (e3) throw e3;
+      return updated;
+    }
+    return byWallet;
+  }
+
+  const { data: inserted, error: e4 } = await db
+    .from('recipients')
+    .insert({
+      privy_did: identity.privyDid,
+      wallet_pubkey: identity.walletPubkey,
+    })
+    .select('id, wallet_pubkey, handle, privy_did')
+    .single();
+  if (e4) throw e4;
+  return inserted;
+}
+
+export function buildSiwsMessage(wallet: string, nonce: string, issued: Date, expires: Date): string {
+  return [
+    `${config.SIWS_DOMAIN} wants you to sign in with your Solana account:`,
+    wallet,
+    '',
+    'Sign in to Pesa402',
+    '',
+    `URI: ${config.SIWS_URI}`,
+    `Chain ID: ${config.SOLANA_CLUSTER_CAIP2}`,
+    `Nonce: ${nonce}`,
+    `Issued At: ${issued.toISOString()}`,
+    `Expiration Time: ${expires.toISOString()}`,
+  ].join('\n');
+}
+
 authRouter.post('/auth/nonce', async (req, res, next) => {
   try {
     const { wallet } = NonceRequest.parse(req.body);
@@ -23,7 +133,7 @@ authRouter.post('/auth/nonce', async (req, res, next) => {
     const nonce = randomBytes(16).toString('hex');
     const issued = new Date();
     const expires = new Date(issued.getTime() + 5 * 60 * 1000);
-    const message = `Sign in to Pesa402\nWallet: ${wallet}\nNonce: ${nonce}\nIssued: ${issued.toISOString()}`;
+    const message = buildSiwsMessage(wallet, nonce, issued, expires);
 
     const { error } = await db.from('auth_nonces').insert({
       nonce, wallet_pubkey: wallet, message, expires_at: expires.toISOString(),
@@ -49,7 +159,6 @@ authRouter.post('/auth/verify', async (req, res, next) => {
     const ok = !!sig && !!pub && nacl.sign.detached.verify(new TextEncoder().encode(row.message), sig, pub);
     if (!ok) return res.status(401).json(fail('BAD_SIGNATURE', 'Signature does not match'));
 
-    // single use: only one request can flip used_at
     const { data: used, error: e1 } = await db.from('auth_nonces')
       .update({ used_at: new Date().toISOString() }).eq('nonce', nonce).is('used_at', null).select('nonce');
     if (e1) throw e1;
@@ -57,7 +166,7 @@ authRouter.post('/auth/verify', async (req, res, next) => {
 
     const { data: rec, error: e2 } = await db.from('recipients')
       .upsert({ wallet_pubkey: wallet }, { onConflict: 'wallet_pubkey' })
-      .select('id, wallet_pubkey, handle').single();
+      .select('id, wallet_pubkey, handle, privy_did').single();
     if (e2) throw e2;
 
     const token = await new SignJWT({ wallet })
@@ -67,6 +176,9 @@ authRouter.post('/auth/verify', async (req, res, next) => {
       .setExpirationTime('7d')
       .sign(new TextEncoder().encode(config.JWT_SECRET));
 
-    res.json({ token, recipient: { id: rec.id, wallet: rec.wallet_pubkey, handle: rec.handle } });
+    res.json({
+      token,
+      recipient: { id: rec.id, wallet: rec.wallet_pubkey, handle: rec.handle, privyDid: rec.privy_did ?? null },
+    });
   } catch (e) { next(e); }
 });

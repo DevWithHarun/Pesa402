@@ -20,13 +20,13 @@ const token = ((await call('POST', '/auth/verify', { wallet, nonce: n.nonce, sig
 const handle = 'test_' + Math.floor(Math.random() * 100000);
 console.log('set handle:', await call('PUT', '/me/handle', { handle }, token));
 console.log('add mobile money:', await call('POST', '/destinations', {
-  kind: 'mobile_money', label: 'My M-Pesa', tokenAccount: bs58.encode(nacl.randomBytes(32)), payoutMsisdn: '+254712345678',
+  kind: 'mobile_money', label: 'My M-Pesa', payoutMsisdn: '+254712345678',
 }, token));
 console.log('add savings:', await call('POST', '/destinations', {
-  kind: 'savings', label: 'Personal savings', tokenAccount: bs58.encode(nacl.randomBytes(32)),
+  kind: 'savings', label: 'Personal savings', walletAddress: bs58.encode(nacl.randomBytes(32)),
 }, token));
 console.log('mobile money without phone (should fail):', await call('POST', '/destinations', {
-  kind: 'mobile_money', label: 'Bad', tokenAccount: bs58.encode(nacl.randomBytes(32)),
+  kind: 'mobile_money', label: 'Bad',
 }, token));
 console.log('list:', await call('GET', '/destinations', undefined, token));
 console.log('no token (should fail):', await call('GET', '/destinations'));

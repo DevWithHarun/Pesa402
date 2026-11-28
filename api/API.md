@@ -1,25 +1,29 @@
-# Pesa402 API (draft contract)
+# Pesa402 API Reference
 
-All amounts are USDC base units as text (10 USDC = "10000000"). Errors: { error: { code, message } }.
+All amounts are USDC base units as decimal strings (`10` USDC = `"10000000"`, 6 decimals). Errors use `{ error: { code, message } }`.  
+Full setup, Devnet contract addresses, Kora gasless x402 flow, and client signing walkthrough live in [../BACKEND_INTEGRATION.md](../BACKEND_INTEGRATION.md).
 
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | /health | none | { ok } |
-| POST | /auth/nonce | { wallet } | { nonce, message } |
-| POST | /auth/verify | { wallet, nonce, signature } | { token, recipient } |
-| GET | /destinations | none | DestinationResponse[] |
-| POST | /destinations | CreateDestinationRequest | DestinationResponse |
-| POST | /rules/prepare | { shares } | { ruleVersion, unsignedTx } |
-| POST | /rules/confirm | { ruleVersion, signature } | { ok } |
-| POST | /invoices | CreateInvoiceRequest | InvoiceResponse |
-| GET | /pay/:handle/:invoiceId | none | HTTP 402 payment terms, or 200 after payment |
-| GET | /invoices/:id/receipt | none | ReceiptResponse |
+| Method | Path | Auth | Body / Headers | Returns |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Public | — | `{ ok, service, provider }` |
+| `GET` | `/health/db` | Public | — | `{ ok }` |
+| `POST` | `/auth/nonce` | Public | `{ wallet }` | `{ nonce, message }` |
+| `POST` | `/auth/verify` | Public | `{ wallet, nonce, signature }` | `{ token, recipient }` |
+| `GET` | `/me` | Bearer (Privy or JWT) | — | `{ id, wallet, handle, privyDid }` |
+| `PUT` | `/me/handle` | Bearer | `{ handle }` | `{ id, wallet, handle, privyDid }` |
+| `GET` | `/destinations` | Bearer | — | `DestinationResponse[]` |
+| `POST` | `/destinations` | Bearer | `CreateDestinationRequest` | `DestinationResponse` |
+| `POST` | `/rules/prepare` | Bearer | `{ shares }` (sum `= 10000`, 1 residual, max 5) | `PrepareRuleResponse` (`baseUnsignedTx`, `perUnsignedTx`, `commitmentHex`, ...) |
+| `POST` | `/rules/confirm` | Bearer | `{ ruleVersion, signature, perSignature? }` | `{ ok, ruleVersion, perConfigured }` |
+| `GET` | `/rules/current` | Bearer | — | Active split rule & ordered shares |
+| `POST` | `/invoices` | Bearer | `CreateInvoiceRequest` | `InvoiceResponse` (`link`, `onchainPda`, `vaultAta`, ...) |
+| `GET` | `/invoices` | Bearer | — | `InvoiceResponse[]` |
+| `GET` | `/pay/:handle/:invoiceId` | Public (x402 v2) | `PAYMENT-SIGNATURE` or `X-PAYMENT` header | `402` (`PAYMENT-REQUIRED` + `accepts[0]`), or `200` (`PAYMENT-RESPONSE` + `{ ok, invoiceId, transaction, receiptUrl }`) |
+| `GET` | `/invoices/:id/receipt` | Public | — | `ReceiptResponse` (private splits redacted) |
+| `GET` | `/invoices/:id/private-receipt` | Bearer (Owner) | — | `PrivateReceiptResponse` (full breakdown + PER/off-ramp sigs) |
 
-All routes except /health, /auth/* and /pay/* need the header: Authorization: Bearer <token>
-Types live in api/src/contract.ts. Import types only, never the zod values, from the web app.
+## Auth & Types
 
-Login: POST /auth/nonce returns { nonce, message }. The wallet signs the exact message text with signMessage. Send the signature base58-encoded to POST /auth/verify with wallet and nonce. Then send Authorization: Bearer <token> on later calls.
-
-Rules: GET /rules/current, POST /rules/prepare, POST /rules/confirm. Invoices: GET /invoices, POST /invoices. Public: GET /invoices/:id/receipt. NOTE: until the program is ready the chain layer is a MOCK, so addresses and signatures are fake.
-
-Pay: GET /pay/@handle/:invoiceId returns HTTP 402 with payment terms (accepts[0]). Pay by sending the X-PAYMENT header, then GET the receipt. Facilitator and chain are MOCKS for now.
+- Protected routes accept `Authorization: Bearer <token>` with **either** a Privy ES256 access token **or** an HS256 JWT from `POST /auth/verify`.
+- Shared Zod schemas and inferred TypeScript types live in [src/contract.ts](src/contract.ts). Import **types only** (`import type { ... }`) from frontend apps rather than bundling Zod runtime validators if undesired.
+- Chain backend switches via `CHAIN_MODE`: `devnet` uses real Solana L1 + MagicBlock PER (`SolanaChain`) and Kora (`KoraX402Facilitator`); `mock` uses in-memory `MockChain`.
