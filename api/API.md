@@ -21,3 +21,5 @@ Types live in api/src/contract.ts. Import types only, never the zod values, from
 Login: POST /auth/nonce returns { nonce, message }. The wallet signs the exact message text with signMessage. Send the signature base58-encoded to POST /auth/verify with wallet and nonce. Then send Authorization: Bearer <token> on later calls.
 
 Rules: GET /rules/current, POST /rules/prepare, POST /rules/confirm. Invoices: GET /invoices, POST /invoices. Public: GET /invoices/:id/receipt. NOTE: until the program is ready the chain layer is a MOCK, so addresses and signatures are fake.
+
+Pay: GET /pay/@handle/:invoiceId returns HTTP 402 with payment terms (accepts[0]). Pay by sending the X-PAYMENT header, then GET the receipt. Facilitator and chain are MOCKS for now.
