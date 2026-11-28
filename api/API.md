@@ -1,0 +1,19 @@
+# Pesa402 API (draft contract)
+
+All amounts are USDC base units as text (10 USDC = "10000000"). Errors: { error: { code, message } }.
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | /health | none | { ok } |
+| POST | /auth/nonce | { wallet } | { nonce, message } |
+| POST | /auth/verify | { wallet, nonce, signature } | { token, recipient } |
+| GET | /destinations | none | DestinationResponse[] |
+| POST | /destinations | CreateDestinationRequest | DestinationResponse |
+| POST | /rules/prepare | { shares } | { ruleVersion, unsignedTx } |
+| POST | /rules/confirm | { ruleVersion, signature } | { ok } |
+| POST | /invoices | CreateInvoiceRequest | InvoiceResponse |
+| GET | /pay/:handle/:invoiceId | none | HTTP 402 payment terms, or 200 after payment |
+| GET | /invoices/:id/receipt | none | ReceiptResponse |
+
+All routes except /health, /auth/* and /pay/* need the header: Authorization: Bearer <token>
+Types live in api/src/contract.ts. Import types only, never the zod values, from the web app.
