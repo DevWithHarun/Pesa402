@@ -21,7 +21,12 @@ const token = (await call('POST', '/auth/verify', { wallet, nonce: n.nonce, sign
 await call('PUT', '/me/handle', { handle: 'amina_' + Math.floor(Math.random() * 100000) }, token);
 
 const mk = async (kind: string, label: string, extra: object = {}) =>
-  (await call('POST', '/destinations', { kind, label, tokenAccount: bs58.encode(nacl.randomBytes(32)), ...extra }, token)).body.id as string;
+  (await call('POST', '/destinations', {
+    kind,
+    label,
+    ...(kind === 'mobile_money' ? {} : { walletAddress: bs58.encode(nacl.randomBytes(32)) }),
+    ...extra,
+  }, token)).body.id as string;
 const mm = await mk('mobile_money', 'M-Pesa', { payoutMsisdn: '+254712345678' });
 const sv = await mk('savings', 'Savings');
 const fam = await mk('shared', 'Family');

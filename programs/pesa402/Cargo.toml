@@ -1,0 +1,28 @@
+[package]
+name = "pesa402"
+version = "0.1.0"
+description = "Pesa402 invoice escrow, split routing, and MagicBlock PER confidential split program"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "pesa402"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+
+[dependencies]
+anchor-lang = { version = "1.1.2", features = ["init-if-needed", "event-cpi"] }
+anchor-spl = { version = "1.1.2", features = ["token", "associated_token"] }
+ephemeral-rollups-sdk = { version = "0.17.3", features = ["anchor", "access-control"] }
+ephemeral-spl-api = { git = "https://github.com/magicblock-labs/ephemeral-spl-token", rev = "41476b7" }
+solana-address = "^2"
+solana-sha256-hasher = "^3"
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("custom-heap", "custom-panic", "anchor-debug"))'] }
