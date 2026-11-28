@@ -1,3 +1,4 @@
+import { ApiRequestError } from './api.ts'
 import type { DestinationKind, PayoutStatus } from '../data/types.ts'
 
 /** "+254700000123" -> "+254 ••• ••• 123". Full numbers never appear in summaries. */
@@ -51,5 +52,14 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 export function errorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    if (error.status >= 500) {
+      return `The Pesa402 server couldn’t complete this (${error.status} ${error.code}: ${error.message}). Try again later; if it keeps happening, the backend team needs to check it.`
+    }
+    return `${error.message} (${error.status} ${error.code})`
+  }
+  if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
+    return 'Couldn’t reach the Pesa402 server. Check your connection; the server may also be waking up, so try again in a minute.'
+  }
   return error instanceof Error ? error.message : 'Something went wrong. Try again.'
 }

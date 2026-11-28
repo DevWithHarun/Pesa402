@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { login } from './auth/login.ts'
+
 import { Loading, Notice, RecipientShell } from './components/Shell.tsx'
 import type { Step } from './components/Shell.tsx'
 import { api } from './data/index.ts'
@@ -114,7 +114,7 @@ function RecipientApp({ path, route }: { path: string; route: Route }) {
   if (!ready || target !== path) return <Loading />
 
   const { session, allowedIndex } = progress
-  if (!session) return <SignIn login={login} />
+  if (!session) return <SignIn />
 
   const reset = async () => {
     await api.signOut()

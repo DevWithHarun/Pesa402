@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { LOGIN_METHOD_LABEL, LoginNotConnectedError } from '../auth/login.ts'
-import type { LoginHandler, LoginMethod } from '../auth/login.ts'
-import { signInWithWallet } from '../auth/walletLogin.ts'
+import { LOGIN_METHOD_LABEL, LoginNotConnectedError, PrivyLoginError } from '../auth/login.ts'
+import type { LoginMethod } from '../auth/login.ts'
+import { useLoginHandler } from '../auth/loginContext.ts'
 import { Logo } from '../components/Logo.tsx'
 import { ProviderIcon } from '../components/ProviderIcon.tsx'
 import { Notice } from '../components/Shell.tsx'
@@ -11,40 +11,26 @@ import { navigate } from '../router.ts'
 
 const METHODS: LoginMethod[] = ['email', 'google', 'twitter', 'discord']
 
-export function SignIn({ login }: { login: LoginHandler }) {
-  const [busy, setBusy] = useState<LoginMethod | 'wallet' | null>(null)
+export function SignIn() {
+  const login = useLoginHandler()
+  const [busy, setBusy] = useState<LoginMethod | null>(null)
   const [notice, setNotice] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
 
   const signInWith = async (method: LoginMethod) => {
     setBusy(method)
     setNotice(null)
     try {
-      // Only a resolved login (a real /auth/verify response) signs the user in.
+      // Only a resolved login (Privy session accepted by GET /me) signs the user in.
       await api.adoptLogin(await login(method))
       navigate('/handle')
     } catch (error) {
       if (error instanceof LoginNotConnectedError) {
-        setNotice({
-          tone: 'info',
-          text: `${LOGIN_METHOD_LABEL[method]} sign-in isn't connected yet. Sign in with a Solana wallet for now.`,
-        })
+        setNotice({ tone: 'error', text: error.message })
+      } else if (error instanceof PrivyLoginError && error.code === 'exited_auth_flow') {
+        setNotice({ tone: 'info', text: 'Sign-in was closed before it finished.' })
       } else {
         setNotice({ tone: 'error', text: errorMessage(error) })
       }
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  // Live sign-in with an injected Solana wallet through the backend's SIWS routes.
-  const signInWithSolanaWallet = async () => {
-    setBusy('wallet')
-    setNotice(null)
-    try {
-      await api.adoptLogin(await signInWithWallet())
-      navigate('/handle')
-    } catch (error) {
-      setNotice({ tone: 'error', text: errorMessage(error) })
     } finally {
       setBusy(null)
     }
@@ -83,19 +69,7 @@ export function SignIn({ login }: { login: LoginHandler }) {
           </li>
         </ol>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={signInWithSolanaWallet}
-          disabled={busy !== null}
-        >
-          {busy === 'wallet' ? 'Waiting for your wallet…' : 'Sign in with a Solana wallet'}
-        </button>
-        <p className="hint center">Phantom, Solflare or Backpack. You sign a message; no funds move.</p>
-
-        <div className="divider">
-          <span>or continue with</span>
-        </div>
+        <p className="field-label center">Sign in to get paid</p>
 
         <div className="provider-grid">
           {METHODS.map((method) => (

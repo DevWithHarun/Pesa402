@@ -16,6 +16,12 @@ function payoutTone(status: PayoutStatus): 'ok' | 'pending' | 'bad' {
   return 'pending'
 }
 
+/** "Delivered" only for a real payout. A simulated payout never claims money reached a phone. */
+function payoutLabel(payout: OwnerReceipt['payouts'][number]): string {
+  if (payout.simulated && payout.status === 'delivered') return 'Simulated, not delivered'
+  return PAYOUT_LABEL[payout.status]
+}
+
 function isFinal(receipt: OwnerReceipt): boolean {
   if (receipt.invoiceStatus !== 'paid') return true // nothing in flight
   return (
@@ -122,7 +128,8 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             </div>
             <p className="hint">
               Tracked separately: the mobile money share is sent to the phone after the Solana
-              payment confirms. Only “Delivered” means it reached the phone.
+              payment confirms. Only “Delivered” means it reached the phone; a simulated payout is
+              labelled as such and never counts as delivered.
             </p>
             {payouts.length === 0 ? (
               <p className="empty">
@@ -141,8 +148,11 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                       </span>
                     </span>
                     <span className="status-stack">
-                      <span className="status" data-tone={payoutTone(payout.status)}>
-                        {PAYOUT_LABEL[payout.status]}
+                      <span
+                        className="status"
+                        data-tone={payout.simulated && payout.status === 'delivered' ? 'pending' : payoutTone(payout.status)}
+                      >
+                        {payoutLabel(payout)}
                       </span>
                       {payout.simulated && <span className="chip chip-sim">Simulated</span>}
                     </span>

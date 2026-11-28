@@ -7,7 +7,7 @@ import type {
   PrepareRuleResponse,
   VerifyResponse,
 } from '../lib/contract.ts'
-import { readLiveSession, writeLiveSession } from './liveSession.ts'
+import { getAuthHooks, readLiveSession, writeLiveSession } from './liveSession.ts'
 import type {
   CurrentRule,
   Destination,
@@ -32,18 +32,23 @@ function frontendLink(invoice: InvoiceResponse): string {
 }
 
 /**
- * Signed-in recipient calls against the deployed API (VITE_API_BASE_URL), with the token from
- * POST /auth/verify (or a Privy access token) as `Authorization: Bearer`. Errors are thrown as
+ * Signed-in recipient calls against the deployed API (VITE_API_BASE_URL), with the Privy access
+ * token as `Authorization: Bearer`. Errors are thrown as
  * ApiRequestError and shown by the screens; nothing falls back to sample data.
  */
 export function createLiveRecipientApi(): RecipientApi {
-  const token = () => {
+  // A fresh token per call: Privy access tokens are short-lived, so ask the provider first and
+  // fall back to the token stored at sign-in.
+  const token = async () => {
     const session = readLiveSession()
     if (!session) throw new ApiRequestError(401, 'UNAUTHORIZED', 'Sign in again to continue.')
-    return session.token
+    const fresh = await getAuthHooks()?.getToken().catch(() => null)
+    return fresh ?? session.token
   }
-  const authed = <T>(path: string, init: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown } = {}) =>
-    apiFetch<T>(path, { ...init, token: token() })
+  const authed = async <T>(
+    path: string,
+    init: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown } = {},
+  ): Promise<T> => apiFetch<T>(path, { ...init, token: await token() })
 
   return {
     simulated: false,
@@ -60,6 +65,7 @@ export function createLiveRecipientApi(): RecipientApi {
 
     async signOut() {
       writeLiveSession(null)
+      await getAuthHooks()?.signOut().catch(() => undefined)
     },
 
     async setHandle(handle) {

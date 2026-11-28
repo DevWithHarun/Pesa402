@@ -26,3 +26,22 @@ export function writeLiveSession(session: LiveSession | null): void {
     // Storage blocked: live mode then lasts for this page load only.
   }
 }
+
+/**
+ * Hooks registered by the auth provider (Privy). getToken returns a fresh access token for each
+ * API call; signOut ends the provider session. Without them the stored token is used.
+ */
+export interface AuthHooks {
+  getToken: () => Promise<string | null>
+  signOut: () => Promise<void>
+}
+
+let authHooks: AuthHooks | null = null
+
+export function setAuthHooks(hooks: AuthHooks | null): void {
+  authHooks = hooks
+}
+
+export function getAuthHooks(): AuthHooks | null {
+  return authHooks
+}
