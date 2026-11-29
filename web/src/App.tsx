@@ -129,6 +129,7 @@ function RecipientApp({ path, route }: { path: string; route: Route }) {
       currentIndex={isDetail ? LAST_STEP : STEPS.findIndex((step) => step.path === path)}
       allowedIndex={allowedIndex}
       handle={session.recipient.handle}
+      walletAddress={session.recipient.wallet}
       wide={path === '/rule' || isDetail}
       onReset={reset}
     >

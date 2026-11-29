@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Loading, Notice } from '../components/Shell.tsx'
 import { api } from '../data/index.ts'
 import type { CurrentRule, Destination, RuleShare } from '../data/types.ts'
+import type { PrepareRuleResponse } from '../lib/contract.ts'
 import { errorMessage } from '../lib/format.ts'
 import { formatUsdc, parseUsdc } from '../lib/money.ts'
 import {
@@ -45,6 +46,7 @@ export function RuleEditor() {
   const [rows, setRows] = useState<Record<string, Row>>({})
   const [sample, setSample] = useState('100')
   const [busy, setBusy] = useState(false)
+  const [pendingApproval, setPendingApproval] = useState<PrepareRuleResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -107,6 +109,7 @@ export function RuleEditor() {
   else status = 'Adds up to 100%. Ready to approve.'
 
   const update = (id: string, patch: Partial<Row>) => {
+    if (pendingApproval) return
     setRows((current) => ({ ...current, [id]: { ...current[id], ...patch } }))
     setError(null)
   }
@@ -116,11 +119,13 @@ export function RuleEditor() {
     setBusy(true)
     setError(null)
     try {
-      const prepared = await api.prepareRule({ shares })
-      // Live: the wallet signs prepared.unsignedTx and the signature goes to /rules/confirm.
-      // Registering the rule needs the wallet to sign and send prepared.baseUnsignedTx (and
-      // perUnsignedTx when present). The live adapter reports that this step isn't connected.
-      await api.confirmRule({ ruleVersion: prepared.ruleVersion, signature: '' })
+      const prepared = pendingApproval ?? (await api.prepareRule({ shares }))
+      if (!pendingApproval) setPendingApproval(prepared)
+      await api.confirmRule({
+        ruleVersion: prepared.ruleVersion,
+        baseUnsignedTx: prepared.baseUnsignedTx,
+        perUnsignedTx: prepared.perUnsignedTx,
+      })
       navigate('/invoice')
     } catch (err) {
       setError(errorMessage(err))
@@ -146,6 +151,7 @@ export function RuleEditor() {
                 className="input"
                 value={sample}
                 onChange={(event) => setSample(event.target.value)}
+                disabled={busy || pendingApproval !== null}
                 inputMode="decimal"
                 aria-label="Preview amount in USDC"
               />
@@ -162,6 +168,7 @@ export function RuleEditor() {
                     <input
                       type="checkbox"
                       checked={row.included}
+                      disabled={busy || pendingApproval !== null}
                       onChange={(event) =>
                         update(destination.id, { included: event.target.checked })
                       }
@@ -174,6 +181,7 @@ export function RuleEditor() {
                       <input
                         className="input"
                         value={row.percent}
+                        disabled={busy || pendingApproval !== null}
                         onChange={(event) => update(destination.id, { percent: event.target.value })}
                         inputMode="decimal"
                         placeholder="0"
@@ -241,8 +249,13 @@ export function RuleEditor() {
             onClick={approve}
             disabled={!canApprove}
           >
-            {busy ? 'Approving…' : 'Approve split'}
+            {busy ? 'Approving…' : pendingApproval ? 'Retry split approval' : 'Approve split'}
           </button>
+          {pendingApproval && (
+            <p className="hint center">
+              The prepared transaction is being reused. Finish or retry this approval before changing the split.
+            </p>
+          )}
           <p className="hint center">The server checks the split before it is registered.</p>
         </aside>
       </div>

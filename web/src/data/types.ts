@@ -62,13 +62,11 @@ export interface OwnerReceipt
     Partial<Pick<PrivatePayout, 'onchainSettledSig' | 'onchainRefundSig'>>)[]
 }
 
-/** POST /rules/confirm body (contract: ConfirmRuleRequest). */
+/** Prepared transactions that the Privy wallet signs and sends before POST /rules/confirm. */
 export interface ConfirmRule {
   ruleVersion: number
-  /** Wallet signature of baseUnsignedTx. */
-  signature: string
-  /** Wallet signature of perUnsignedTx, when prepare returned one. */
-  perSignature?: string
+  baseUnsignedTx: string
+  perUnsignedTx: string | null
 }
 
 /**

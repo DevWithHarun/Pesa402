@@ -9,7 +9,7 @@ import { api } from '../data/index.ts'
 import { errorMessage } from '../lib/format.ts'
 import { navigate } from '../router.ts'
 
-const METHODS: LoginMethod[] = ['email', 'google', 'twitter', 'discord']
+const METHODS: LoginMethod[] = ['email']
 
 export function SignIn() {
   const login = useLoginHandler()

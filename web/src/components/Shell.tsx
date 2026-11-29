@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from './Link.tsx'
 import { Logo } from './Logo.tsx'
@@ -21,6 +22,7 @@ interface RecipientShellProps {
   currentIndex: number
   allowedIndex: number
   handle: string | null
+  walletAddress: string
   /** Use the wider desktop column (split editor, invoice breakdown). */
   wide?: boolean
   onReset: () => void
@@ -29,7 +31,18 @@ interface RecipientShellProps {
 
 /** Frame for the signed-in recipient screens: brand, progress, content. */
 export function RecipientShell(props: RecipientShellProps) {
-  const { steps, currentIndex, allowedIndex, handle, wide, onReset, children } = props
+  const { steps, currentIndex, allowedIndex, handle, walletAddress, wide, onReset, children } = props
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  const copyWalletAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(walletAddress)
+      setCopyStatus('copied')
+    } catch {
+      setCopyStatus('failed')
+    }
+  }
+
   return (
     <div className={wide ? 'page page-wide' : 'page'}>
       <header className="topbar">
@@ -38,6 +51,21 @@ export function RecipientShell(props: RecipientShellProps) {
           {handle && <span className="handle-tag">@{handle}</span>}
         </div>
       </header>
+
+      <section className="wallet-address" aria-label="Your Solana wallet">
+        <span className="wallet-address-label">Your Solana wallet</span>
+        <code className="wallet-address-value">{walletAddress}</code>
+        <button type="button" className="btn btn-secondary wallet-copy" onClick={copyWalletAddress}>
+          Copy address
+        </button>
+        {copyStatus !== 'idle' && (
+          <p className="hint" role="status">
+            {copyStatus === 'copied'
+              ? 'Wallet address copied.'
+              : 'Unable to copy automatically. Select and copy the address above.'}
+          </p>
+        )}
+      </section>
 
       <nav className="stepper" aria-label="Setup progress">
         {steps.map((step, index) => {

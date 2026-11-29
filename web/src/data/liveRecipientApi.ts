@@ -17,14 +17,6 @@ import type {
   RecipientApi,
 } from './types.ts'
 
-/** Thrown when a live step needs something the frontend does not have yet. */
-export class LiveStepUnavailableError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'LiveStepUnavailableError'
-  }
-}
-
 /** Frontend checkout URL for an invoice. The API's own `link` points at the API host. */
 function frontendLink(invoice: InvoiceResponse): string {
   const path = new URL(invoice.link, window.location.origin).pathname
@@ -37,6 +29,8 @@ function frontendLink(invoice: InvoiceResponse): string {
  * ApiRequestError and shown by the screens; nothing falls back to sample data.
  */
 export function createLiveRecipientApi(): RecipientApi {
+  const ruleSignatures = new Map<number, { signature?: string; perSignature?: string }>()
+
   // A fresh token per call: Privy access tokens are short-lived, so ask the provider first and
   // fall back to the token stored at sign-in.
   const token = async () => {
@@ -65,6 +59,7 @@ export function createLiveRecipientApi(): RecipientApi {
 
     async signOut() {
       writeLiveSession(null)
+      ruleSignatures.clear()
       await getAuthHooks()?.signOut().catch(() => undefined)
     },
 
@@ -92,12 +87,30 @@ export function createLiveRecipientApi(): RecipientApi {
     prepareRule: (request: PrepareRuleRequest) =>
       authed<PrepareRuleResponse>('/rules/prepare', { method: 'POST', body: request }),
 
-    async confirmRule() {
-      // POST /rules/confirm needs the wallet's signature of the prepared transaction(s), sent
-      // on-chain first. Wallet transaction signing is a separate decision, so stop here.
-      throw new LiveStepUnavailableError(
-        'The server accepted this split, but registering it needs a wallet transaction signature, which isn’t connected yet.',
-      )
+    async confirmRule({ ruleVersion, baseUnsignedTx, perUnsignedTx }) {
+      const auth = getAuthHooks()
+      if (!auth) throw new Error('Privy transaction signing is unavailable. Refresh the page and sign in again.')
+
+      const signatures = ruleSignatures.get(ruleVersion) ?? {}
+      if (!signatures.signature) {
+        signatures.signature = await auth.submitSolanaTransaction(baseUnsignedTx, 'l1')
+        ruleSignatures.set(ruleVersion, signatures)
+      }
+      if (perUnsignedTx && !signatures.perSignature) {
+        signatures.perSignature = await auth.submitSolanaTransaction(perUnsignedTx, 'tee')
+        ruleSignatures.set(ruleVersion, signatures)
+      }
+
+      const result = await authed<{ ok: true }>('/rules/confirm', {
+        method: 'POST',
+        body: {
+          ruleVersion,
+          signature: signatures.signature,
+          ...(signatures.perSignature ? { perSignature: signatures.perSignature } : {}),
+        },
+      })
+      ruleSignatures.delete(ruleVersion)
+      return result
     },
 
     async createInvoice(request: CreateInvoiceRequest) {

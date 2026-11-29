@@ -140,6 +140,38 @@ a {
   white-space: nowrap;
 }
 
+.wallet-address {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.wallet-address-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.wallet-address-value {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--ink);
+}
+
+.wallet-copy {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
 /* Stepper */
 .stepper {
   display: grid;
@@ -685,7 +717,7 @@ a {
 
 .provider-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 10px;
 }
 

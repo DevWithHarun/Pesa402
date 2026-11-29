@@ -34,6 +34,7 @@ export function writeLiveSession(session: LiveSession | null): void {
 export interface AuthHooks {
   getToken: () => Promise<string | null>
   signOut: () => Promise<void>
+  submitSolanaTransaction: (unsignedTransaction: string, network: 'l1' | 'tee') => Promise<string>
 }
 
 let authHooks: AuthHooks | null = null
