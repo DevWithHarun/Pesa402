@@ -1,3 +1,5 @@
+import { waitUntil } from '@vercel/functions';
+import { runWorkerTick } from '../workerTick.js';
 import { Router } from 'express';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -12,6 +14,9 @@ const fail = (res: Response, status: number, code: string, message: string) =>
 // Public: only the amount, status and transaction signature. No split, no labels.
 receiptRouter.get('/invoices/:id/receipt', async (req, res, next) => {
   try {
+    // Checkout and receipt pages poll this route; on Vercel each poll nudges the payment worker
+    // (at most every 5 s per instance) so direct deposits and payouts keep moving.
+    if (process.env.VERCEL) waitUntil(runWorkerTick(5000));
     const id = z.string().uuid().safeParse(req.params.id);
     if (!id.success) return fail(res, 404, 'NOT_FOUND', 'Receipt not found');
 

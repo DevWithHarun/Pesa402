@@ -15,6 +15,7 @@ import { invoicesRouter } from './routes/invoices.js';
 import { receiptRouter } from './routes/receipts.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { startWorker } from './workerLoop.js';
+import { runWorkerTick } from './workerTick.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -31,6 +32,17 @@ app.use(
 app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 app.use('/auth', rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
 app.use(express.json({ limit: '100kb' }));
+
+// Worker trigger for serverless hosting (Vercel cron or a scheduler). Requires CRON_SECRET;
+// Vercel cron sends it as "Authorization: Bearer <CRON_SECRET>". Disabled when unset.
+app.get('/internal/worker-tick', async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.header('authorization') !== `Bearer ${secret}`) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
+  }
+  await runWorkerTick();
+  res.json({ ok: true });
+});
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'pesa402-api', provider: config.PAYOUT_PROVIDER });

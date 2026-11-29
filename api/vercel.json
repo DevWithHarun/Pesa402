@@ -13,5 +13,11 @@
     "api/index.ts": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/internal/worker-tick",
+      "schedule": "0 6 * * *"
+    }
+  ]
 }

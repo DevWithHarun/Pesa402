@@ -62,7 +62,7 @@ async function claimBatch(workerId: string, limit = 20): Promise<any[]> {
       const { data, error } = await db
         .from('payments')
         .select(
-          'id, invoice_id, attempts, invoices(id, amount_base, onchain_pda, vault_ata, rule_id, rules(onchain_pda, private_rule_pda, offramp_bps, shielded_bps, offramp_is_residual))',
+          'id, invoice_id, retry_count, invoices(id, amount_base, onchain_pda, vault_ata, rule_id, rules(onchain_pda, private_rule_pda, offramp_bps, shielded_bps, offramp_is_residual))',
         )
         .in('id', ids);
       if (error) throw error;
@@ -76,7 +76,7 @@ async function claimBatch(workerId: string, limit = 20): Promise<any[]> {
   const { data, error } = await db
     .from('payments')
     .select(
-      'id, invoice_id, attempts, invoices(id, amount_base, onchain_pda, vault_ata, rule_id, rules(onchain_pda, private_rule_pda, offramp_bps, shielded_bps, offramp_is_residual))',
+      'id, invoice_id, retry_count, invoices(id, amount_base, onchain_pda, vault_ata, rule_id, rules(onchain_pda, private_rule_pda, offramp_bps, shielded_bps, offramp_is_residual))',
     )
     .eq('settle_status', 'settled')
     .is('finalized_at', null)
@@ -213,15 +213,14 @@ export async function distributeTick(workerId = `api-${process.pid}`) {
       console.log(`invoice ${inv.id.slice(0, 8)}: distributed (${result.signature})`);
       done++;
     } catch (e: any) {
-      const attempts = Number(p.attempts ?? 0) + 1;
+      const attempts = Number(p.retry_count ?? 0) + 1;
       const backoffSec = Math.min(300, Math.pow(2, Math.min(attempts, 8)) * 2);
       const nextRetry = new Date(Date.now() + backoffSec * 1000).toISOString();
       try {
         await db
           .from('payments')
           .update({
-            attempts,
-            last_error: String(e?.message ?? e).slice(0, 500),
+            retry_count: attempts, // payments has retry_count (no attempts/last_error columns)
             next_retry_at: nextRetry,
             lease_until: null,
           })

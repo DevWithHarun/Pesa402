@@ -1,3 +1,5 @@
+import { waitUntil } from '@vercel/functions';
+import { runWorkerTick } from '../workerTick.js';
 import { Router } from 'express';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -176,6 +178,9 @@ payRouter.get('/pay/:handle/:invoiceId', async (req, res, next) => {
 
     res.setHeader('PAYMENT-RESPONSE', paymentResponseB64);
     res.setHeader('X-PAYMENT-RESPONSE', paymentResponseB64);
+    // On Vercel there is no interval worker: start distribution for this payment right away and
+    // keep the function alive until it finishes.
+    if (process.env.VERCEL) waitUntil(runWorkerTick());
     res.json({
       ok: true,
       invoiceId: inv.id,
