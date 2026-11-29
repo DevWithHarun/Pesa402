@@ -35,9 +35,13 @@ export function setPrivyTokenVerifierForTests(verifier: PrivyTokenVerifier | nul
 export function getPrivyTokenVerifier(): PrivyTokenVerifier | null {
   if (overrideVerifier) return overrideVerifier;
   if (cachedVerifier !== undefined) return cachedVerifier;
-  if (!config.PRIVY_APP_ID || !config.PRIVY_APP_SECRET) {
+  if (!config.PRIVY_APP_ID) {
     cachedVerifier = null;
     return null;
+  }
+  if (!config.PRIVY_APP_SECRET) {
+    cachedVerifier = createPublicPrivyVerifier(config.PRIVY_APP_ID);
+    return cachedVerifier;
   }
 
   const appId = config.PRIVY_APP_ID;
@@ -63,6 +67,57 @@ export function getPrivyTokenVerifier(): PrivyTokenVerifier | null {
     },
   };
   return cachedVerifier;
+}
+
+/** Solana wallet from a Privy user's linked accounts. */
+function solanaWalletOf(user: { linked_accounts?: any[] } | undefined): string | null {
+  const wallet = user?.linked_accounts?.find(
+    (acc: any) => acc.type === 'wallet' && acc.chain_type === 'solana' && typeof acc.address === 'string',
+  );
+  return wallet?.address ?? null;
+}
+
+/**
+ * Verifier for deployments without PRIVY_APP_SECRET. The access token's signature, issuer, audience
+ * (app ID) and expiry are checked against Privy's public JWKS for this app. The Solana wallet then
+ * comes from Privy's own user endpoint, called with that same verified token (what the Privy
+ * browser SDK does). Reasons for a rejection are logged; the token never is.
+ */
+function createPublicPrivyVerifier(appId: string): PrivyTokenVerifier {
+  const verificationKey = config.PRIVY_VERIFICATION_KEY
+    ? config.PRIVY_VERIFICATION_KEY
+    : createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${appId}/jwks.json`));
+  return {
+    async verify(accessToken: string): Promise<VerifiedPrivyIdentity | null> {
+      let userId: string;
+      try {
+        const claims = await verifyAccessToken({ access_token: accessToken, app_id: appId, verification_key: verificationKey });
+        userId = claims.user_id;
+      } catch (e: any) {
+        console.warn('privy: access token rejected:', e?.code ?? e?.name ?? 'error', String(e?.message ?? '').slice(0, 160));
+        return null;
+      }
+      const res = await fetch('https://auth.privy.io/api/v1/users/me', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'privy-app-id': appId,
+          // Privy checks the caller against the app's allowed origins.
+          Origin: (config.CORS_ORIGINS.split(',')[0] ?? '').trim(),
+        },
+      });
+      if (!res.ok) {
+        console.warn('privy: users/me failed', res.status, (await res.text()).slice(0, 200));
+        return null;
+      }
+      const body = (await res.json()) as { user?: { linked_accounts?: any[] }; linked_accounts?: any[] };
+      const wallet = solanaWalletOf(body.user ?? body);
+      if (!wallet) {
+        console.warn('privy: user', userId, 'has no Solana wallet yet');
+        return null;
+      }
+      return { privyDid: userId, walletPubkey: wallet };
+    },
+  };
 }
 
 /**

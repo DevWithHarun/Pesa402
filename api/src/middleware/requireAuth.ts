@@ -22,8 +22,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         res.locals.authMethod = 'privy';
         return next();
       }
-    } catch {
-      // Fall through to headless SIWS HS256 JWT verification
+    } catch (e: any) {
+      // Log why (never the token), then fall through to headless SIWS HS256 JWT verification
+      console.warn('privy: verification error:', String(e?.message ?? e).slice(0, 200));
     }
   }
 
