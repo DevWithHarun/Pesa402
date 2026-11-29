@@ -1,3 +1,4 @@
+import type { WalletSigner } from '../auth/ruleSigning.ts'
 import type { Recipient } from './types.ts'
 
 // The signed-in recipient for live mode. Kept in sessionStorage (this tab, cleared when it
@@ -34,6 +35,8 @@ export function writeLiveSession(session: LiveSession | null): void {
 export interface AuthHooks {
   getToken: () => Promise<string | null>
   signOut: () => Promise<void>
+  /** The user's Privy Solana wallet, once Privy has connected it. */
+  wallet: WalletSigner | null
 }
 
 let authHooks: AuthHooks | null = null

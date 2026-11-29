@@ -17,14 +17,6 @@ import type {
   RecipientApi,
 } from './types.ts'
 
-/** Thrown when a live step needs something the frontend does not have yet. */
-export class LiveStepUnavailableError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'LiveStepUnavailableError'
-  }
-}
-
 /** Frontend checkout URL for an invoice. The API's own `link` points at the API host. */
 function frontendLink(invoice: InvoiceResponse): string {
   const path = new URL(invoice.link, window.location.origin).pathname
@@ -92,13 +84,8 @@ export function createLiveRecipientApi(): RecipientApi {
     prepareRule: (request: PrepareRuleRequest) =>
       authed<PrepareRuleResponse>('/rules/prepare', { method: 'POST', body: request }),
 
-    async confirmRule() {
-      // POST /rules/confirm needs the wallet's signature of the prepared transaction(s), sent
-      // on-chain first. Wallet transaction signing is a separate decision, so stop here.
-      throw new LiveStepUnavailableError(
-        'The server accepted this split, but registering it needs a wallet transaction signature, which isn’t connected yet.',
-      )
-    },
+    // Signatures come from the user's wallet (auth/ruleSigning.ts); the API checks them on-chain.
+    confirmRule: (request) => authed<{ ok: true }>('/rules/confirm', { method: 'POST', body: request }),
 
     async createInvoice(request: CreateInvoiceRequest) {
       const invoice = await authed<InvoiceResponse>('/invoices', { method: 'POST', body: request })

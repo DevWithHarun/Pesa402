@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Loading, Notice } from '../components/Shell.tsx'
 import { api } from '../data/index.ts'
 import type { CurrentRule, Destination, RuleShare } from '../data/types.ts'
+import { signRuleTransactions } from '../auth/ruleSigning.ts'
 import { errorMessage } from '../lib/format.ts'
 import { formatUsdc, parseUsdc } from '../lib/money.ts'
 import {
@@ -46,6 +47,7 @@ export function RuleEditor() {
   const [sample, setSample] = useState('100')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [step, setStep] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -116,15 +118,20 @@ export function RuleEditor() {
     setBusy(true)
     setError(null)
     try {
+      // 1. The server validates the split and builds the rule transaction(s).
+      setStep('Checking your split…')
       const prepared = await api.prepareRule({ shares })
-      // Live: the wallet signs prepared.unsignedTx and the signature goes to /rules/confirm.
-      // Registering the rule needs the wallet to sign and send prepared.baseUnsignedTx (and
-      // perUnsignedTx when present). The live adapter reports that this step isn't connected.
-      await api.confirmRule({ ruleVersion: prepared.ruleVersion, signature: '' })
+      // 2. Your Privy wallet signs and sends them to Solana Devnet (and MagicBlock for private shares).
+      setStep('Approve the transaction in your wallet…')
+      const signed = await signRuleTransactions(prepared)
+      // 3. The server confirms the rule on-chain before activating it.
+      setStep('Confirming on Solana…')
+      await api.confirmRule({ ruleVersion: prepared.ruleVersion, ...signed })
       navigate('/invoice')
     } catch (err) {
       setError(errorMessage(err))
       setBusy(false)
+      setStep(null)
     }
   }
 
@@ -241,9 +248,11 @@ export function RuleEditor() {
             onClick={approve}
             disabled={!canApprove}
           >
-            {busy ? 'Approving…' : 'Approve split'}
+            {busy ? (step ?? 'Approving…') : 'Approve and sign split'}
           </button>
-          <p className="hint center">The server checks the split before it is registered.</p>
+          <p className="hint center">
+            Your wallet signs the rule on Solana Devnet. Network fees are paid by Pesa402.
+          </p>
         </aside>
       </div>
     </>
