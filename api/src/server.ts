@@ -82,7 +82,9 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong' } });
 });
 
-if (process.env.PESA402_TEST !== '1') {
+// On Vercel the app is served by api/index.ts as a serverless function: no listener and no
+// in-process interval worker (see the cron route for the worker trigger).
+if (process.env.PESA402_TEST !== '1' && !process.env.VERCEL) {
   const server = app.listen(config.PORT, () => console.log('API running on port ' + config.PORT));
   const stopWorker = config.RUN_WORKER === 'true' ? startWorker() : null;
 
