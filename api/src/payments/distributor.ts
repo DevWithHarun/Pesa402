@@ -133,7 +133,7 @@ export async function distributeTick(workerId = `api-${process.pid}`) {
 
       const { data: shares, error: e1 } = await db
         .from('rule_shares')
-        .select('destination_id, position, bps, is_residual, is_shielded_residual, destinations(kind, wallet_address, token_account)')
+        .select('destination_id, position, bps, is_residual, is_shielded_residual, destinations(kind, wallet_pubkey, token_account)')
         .eq('rule_id', inv.rule_id)
         .order('position', { ascending: true });
       if (e1) throw e1;
@@ -162,7 +162,7 @@ export async function distributeTick(workerId = `api-${process.pid}`) {
         shares: list.map(s => ({
           destinationId: s.destination_id,
           kind: s.destinations?.kind ?? 'shared',
-          walletAddress: s.destinations?.wallet_address ?? null,
+          walletAddress: s.destinations?.wallet_pubkey ?? null,
           tokenAccount: s.destinations?.token_account,
           bps: s.bps,
           isResidual: s.is_residual,

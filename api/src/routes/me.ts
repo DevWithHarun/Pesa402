@@ -17,7 +17,7 @@ const toDestination = (d: any) => ({
   id: d.id,
   kind: d.kind,
   label: d.label,
-  walletAddress: d.wallet_address ?? null,
+  walletAddress: d.wallet_pubkey ?? null,
   tokenAccount: d.token_account,
   verified: !!d.verified_at,
 });
@@ -50,7 +50,7 @@ meRouter.get('/destinations', async (_req, res, next) => {
   try {
     const { data, error } = await db
       .from('destinations')
-      .select('id, kind, label, wallet_address, token_account, verified_at')
+      .select('id, kind, label, wallet_pubkey, token_account, verified_at')
       .eq('recipient_id', res.locals.recipientId)
       .order('verified_at', { ascending: true });
     if (error) throw error;
@@ -109,11 +109,11 @@ meRouter.post('/destinations', async (req, res, next) => {
         recipient_id: recipientId,
         kind: body.kind,
         label: body.label,
-        wallet_address: body.walletAddress ?? ownerWallet,
+        wallet_pubkey: body.walletAddress ?? ownerWallet,
         token_account: tokenAccount,
         payout_msisdn_enc: body.payoutMsisdn ? encryptToBytea(body.payoutMsisdn) : null,
       })
-      .select('id, kind, label, wallet_address, token_account, verified_at')
+      .select('id, kind, label, wallet_pubkey, token_account, verified_at')
       .single();
     if (error) throw error;
     res.status(201).json(toDestination(data));

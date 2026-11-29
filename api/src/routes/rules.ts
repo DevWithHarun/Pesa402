@@ -31,7 +31,7 @@ rulesRouter.post('/rules/prepare', requireAuth, async (req, res, next) => {
 
     const { data: dests, error } = await db
       .from('destinations')
-      .select('id, kind, wallet_address, token_account')
+      .select('id, kind, wallet_pubkey, token_account')
       .eq('recipient_id', recipientId)
       .in('id', ids);
     if (error) throw error;
@@ -73,7 +73,7 @@ rulesRouter.post('/rules/prepare', requireAuth, async (req, res, next) => {
       return {
         destinationId: s.destinationId,
         kind: dest.kind,
-        walletAddress: dest.wallet_address ?? null,
+        walletAddress: dest.wallet_pubkey ?? null,
         tokenAccount: dest.token_account,
         bps: s.bps,
         isResidual: s.isResidual,
